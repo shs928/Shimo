@@ -14,9 +14,10 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..agent.engine import stream_agent
-from ..agent.registry import PendingConfirm
-from ..agent.tools import TOOL_NAMES, TOOL_SCHEMAS, ToolContext, WRITE_TOOLS
-from ..deps import csrf_guard, get_indexer, get_vault, require_auth
+from ..agent.tools import TOOL_SCHEMAS, ToolContext, WRITE_TOOLS
+from ..deps import csrf_guard, get_vault, require_auth
+from ..services.path_guard import PathError, is_hidden_rel, normalize_rel
+from .files import create_entry, save_markdown
 
 router = APIRouter(prefix="/api/v1/ai/agent", tags=["agent"], dependencies=[Depends(require_auth)])
 _write_deps = [Depends(csrf_guard)]
@@ -25,6 +26,7 @@ _write_deps = [Depends(csrf_guard)]
 class AgentChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     session_id: str | None = None
+    document_path: str | None = Field(default=None, min_length=1)
 
 
 class ConfirmIn(BaseModel):
@@ -38,10 +40,24 @@ class SessionSaveIn(BaseModel):
     messages: list = Field(default_factory=list)
 
 
-def _ctx(request: Request) -> ToolContext:
+def _ctx(request: Request, document_path: str | None = None) -> ToolContext:
+    vault = get_vault(request)
     settings_provider = lambda: request.app.state.ai_store.load()
+
+    def save_note(path: str, content: str, etag: str):
+        result = save_markdown(request, vault, path, content, etag)
+        if result.etag != etag:
+            request.app.state.event_hub.publish({"type": "file_changed", "path": result.path, "etag": result.etag})
+            request.app.state.event_hub.publish({"type": "tree_changed"})
+        return result
+
+    def create_note(path: str, content: str):
+        result = create_entry(request, vault, path, "file", content)
+        request.app.state.event_hub.publish({"type": "tree_changed"})
+        return result
+
     return ToolContext(
-        vault=request.app.state.vault,
+        vault=vault,
         indexer=request.app.state.indexer,
         rag=request.app.state.rag,
         settings_provider=settings_provider,
@@ -49,6 +65,9 @@ def _ctx(request: Request) -> ToolContext:
         mcp_manager=request.app.state.mcp_manager,
         ai_store=request.app.state.ai_store,
         history=request.app.state.history,
+        save_note=save_note,
+        create_note=create_note,
+        document_path=document_path,
     )
 
 
@@ -65,7 +84,7 @@ def _ensure_assistant(history: list[dict]) -> dict:
     return msg
 
 
-@router.post("/chat")
+@router.post("/chat", dependencies=_write_deps)
 def agent_chat(payload: AgentChatIn, request: Request) -> StreamingResponse:
     s = request.app.state.ai_store.load()
     if not s.enabled:
@@ -75,7 +94,12 @@ def agent_chat(payload: AgentChatIn, request: Request) -> StreamingResponse:
         return StreamingResponse(iter([_sse({"type": "error", "error": "未配置 Agent 模型"})]),
                                  media_type="text/event-stream")
 
-    ctx = _ctx(request)
+    document_path = None
+    if payload.document_path is not None:
+        document_path = normalize_rel(payload.document_path)
+        if not document_path.lower().endswith(".md") or is_hidden_rel(document_path):
+            raise PathError("Agent 范围必须是一篇 Markdown 笔记")
+    ctx = _ctx(request, document_path)
     sessions = request.app.state.agent_sessions
     history = []
     if payload.session_id:
@@ -83,7 +107,23 @@ def agent_chat(payload: AgentChatIn, request: Request) -> StreamingResponse:
         if data:
             history = list(data.get("messages") or [])
 
-    messages = [{"role": "system", "content": s.agent_prompt()}, *history, {"role": "user", "content": payload.message}]
+    prompt = s.agent_prompt()
+    if document_path is not None:
+        prompt += f"\n本次任务只使用笔记 {json.dumps(document_path, ensure_ascii=False)}。先用 read_note 读取。"
+    # 仅本文模式下只保留同一篇笔记的对话，避免带入旧全库任务的材料。
+    model_history = [
+        {"role": message["role"], "content": message["content"]}
+        for message in history
+        if isinstance(message, dict)
+        and message.get("role") in {"user", "assistant"}
+        and isinstance(message.get("content"), str)
+        and (document_path is None or message.get("document_path") == document_path)
+    ]
+    messages = [
+        {"role": "system", "content": prompt},
+        *model_history,
+        {"role": "user", "content": payload.message},
+    ]
 
     def event_stream():
         seen_error = False
@@ -117,7 +157,11 @@ def agent_chat(payload: AgentChatIn, request: Request) -> StreamingResponse:
         finally:
             # 持久化完整 Agent history；标题默认取首条用户问题
             if payload.session_id:
-                saved_history = [*history, {"role": "user", "content": payload.message}, *full_history]
+                turn = [{"role": "user", "content": payload.message}, *full_history]
+                if document_path is not None:
+                    for entry in turn:
+                        entry["document_path"] = document_path
+                saved_history = [*history, *turn]
                 title = (payload.message or "").strip()[:30] or None
                 sessions.save(payload.session_id, saved_history, title=title)
         if not seen_error:

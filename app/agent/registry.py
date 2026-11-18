@@ -12,12 +12,13 @@ class PendingConfirm:
     decision: str | None = None  # "allow" | "deny"
     tool: str = ""
     summary: str = ""
-    created_at: float = field(default_factory=time.time)
+    expires_at: float = field(default_factory=lambda: time.monotonic() + 60.0)
 
 
 class AgentRegistry:
     def __init__(self):
         self._pending: dict[str, PendingConfirm] = {}
+        self._decisions: dict[str, tuple[str, float]] = {}
         self._lock = threading.Lock()
 
     def register(self, request_id: str, pending: PendingConfirm) -> None:
@@ -27,9 +28,15 @@ class AgentRegistry:
     def resolve(self, request_id: str, decision: str) -> bool:
         """确认端点调用：记录决策并唤醒等待中的生成器线程。"""
         with self._lock:
+            now = time.monotonic()
+            receipt = self._decisions.get(request_id)
+            if receipt and now < receipt[1]:
+                return receipt[0] == decision
             pend = self._pending.get(request_id)
-            if pend is None:
+            if pend is None or pend.expires_at <= now:
                 return False
+            if pend.decision is not None:
+                return pend.decision == decision
             pend.decision = decision
             pend.event.set()
             return True
@@ -40,7 +47,16 @@ class AgentRegistry:
             pend = self._pending.get(request_id)
             if pend is None:
                 return "deny"
-        pend.event.wait(timeout)
+        pend.event.wait(max(0.0, min(timeout, pend.expires_at - time.monotonic())))
+        with self._lock:
+            if self._pending.pop(request_id, None) is not pend:
+                return "deny"
+            if pend.decision is not None:
+                self._decisions[request_id] = (pend.decision, pend.expires_at)
+                if len(self._decisions) > 128:
+                    self._decisions.pop(next(iter(self._decisions)))
+            return pend.decision or "deny"
+
+    def discard(self, request_id: str) -> None:
         with self._lock:
             self._pending.pop(request_id, None)
-        return pend.decision or "deny"

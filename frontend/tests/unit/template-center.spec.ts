@@ -217,7 +217,7 @@ describe('MobileWorkbenchBar', () => {
     await buttonByText(wrapper, '模板').trigger('click')
     expect(wrapper.emitted('templates')).toEqual([[]])
 
-    const indexButton = buttonByText(wrapper, '目录')
+    const indexButton = buttonByText(wrapper, '笔记')
     indexButton.element.focus()
     await indexButton.trigger('click')
     expect(wrapper.emitted('open')).toEqual([['index']])

@@ -5,10 +5,24 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from ..deps import csrf_guard, get_indexer, require_auth
 from ..services.indexer import Indexer
+from ..services.note_list import NoteListPage, NoteOrder, list_notes
 
 router = APIRouter(prefix="/api/v1", tags=["knowledge"], dependencies=[Depends(require_auth)])
 
 _write_deps = [Depends(csrf_guard)]
+
+
+@router.get("/notes")
+def notes(
+    indexer: Indexer = Depends(get_indexer),
+    directory: str | None = Query(default=None, max_length=2048),
+    q: str = Query(default="", max_length=200),
+    sort: NoteOrder = Query(default="updated"),
+    cursor: str | None = Query(default=None, min_length=1, max_length=16000),
+    limit: int = Query(default=30, ge=1, le=100),
+) -> NoteListPage:
+    """列出全库或指定目录直属的文稿。空的 directory 显式指向根目录。"""
+    return list_notes(indexer, directory, q, sort, cursor, limit)
 
 
 @router.get("/search")

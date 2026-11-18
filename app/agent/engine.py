@@ -13,8 +13,37 @@ from __future__ import annotations
 import json
 import uuid
 
+from ..services.path_guard import PathError
+from ..services.vault import ConflictError, VaultError
 from . import tools as tool_mod
 from .registry import PendingConfirm
+
+
+def _confirm_and_execute(ctx, name: str, args: dict):
+    preview = None
+    if name in {"create_note", "update_note"}:
+        try:
+            args, preview = tool_mod.prepare_note_write(ctx, name, args)
+        except ConflictError as exc:
+            return "conflict", str(exc)
+        except (PathError, VaultError, OSError) as exc:
+            return "error", str(exc)
+
+    request_id = uuid.uuid4().hex
+    pending = PendingConfirm(tool=name, summary=tool_mod.tool_summary(name, args))
+    ctx.registry.register(request_id, pending)
+    try:
+        yield {
+            "type": "confirm", "request_id": request_id, "tool": name,
+            "summary": pending.summary, "preview": preview,
+        }
+        decision = ctx.registry.wait(request_id)
+        if decision != "allow":
+            yield {"type": "confirm_denied", "tool": name}
+            return "denied", "用户拒绝或确认已过期"
+        return tool_mod.execute(ctx, name, args)
+    finally:
+        ctx.registry.discard(request_id)
 
 
 def stream_agent(ctx, settings, messages: list[dict], max_iterations: int = 8,
@@ -78,22 +107,11 @@ def stream_agent(ctx, settings, messages: list[dict], max_iterations: int = 8,
             decision = tool_mod.authorize(ctx, name)
             if decision == "reject":
                 status, result = "denied", "工具未启用或不在允许列表，已拒绝"
-                yield {"type": "tool_result", "tool": name, "status": status, "result": result}
             elif decision == "confirm":
-                request_id = uuid.uuid4().hex
-                pend = PendingConfirm(tool=name, summary=tool_mod.tool_summary(name, args))
-                ctx.registry.register(request_id, pend)
-                yield {"type": "confirm", "request_id": request_id, "tool": name, "summary": pend.summary}
-                decision2 = ctx.registry.wait(request_id, timeout=60)
-                if decision2 != "allow":
-                    status, result = "denied", "用户拒绝执行该操作"
-                    yield {"type": "confirm_denied", "tool": name}
-                else:
-                    status, result = tool_mod.execute(ctx, name, args)
-                yield {"type": "tool_result", "tool": name, "status": status, "result": result}
+                status, result = yield from _confirm_and_execute(ctx, name, args)
             else:
                 status, result = tool_mod.execute(ctx, name, args)
-                yield {"type": "tool_result", "tool": name, "status": status, "result": result}
+            yield {"type": "tool_result", "tool": name, "status": status, "result": result}
 
             history.append({
                 "role": "tool",

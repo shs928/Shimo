@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.agent import tools as agent_tools
 from app.agent.engine import stream_agent
-from app.agent.registry import AgentRegistry
+from app.agent.registry import AgentRegistry, PendingConfirm
 from app.agent.tools import ToolContext
 from app.rag.provider import ToolCall
 
@@ -145,6 +146,154 @@ def test_engine_write_tool_denied(client: TestClient, monkeypatch):
     denied = [e for e in results if e["type"] == "confirm_denied"]
     assert denied
     assert not client.app.state.vault.root.joinpath("b.md").exists()
+
+
+@pytest.mark.parametrize("edited_while_reviewing", [False, True])
+def test_update_note_confirms_exact_version(client, monkeypatch, edited_while_reviewing):
+    from app.rag import provider as provider_mod
+
+    _configure_agent(client)
+    ctx = _make_ctx(client)
+    ctx.history = client.app.state.history
+    ctx.vault.create("a.md", "file", "# 原文\n")
+    version = ctx.vault.read_markdown("a.md").etag
+    args = {"path": "a.md", "content": "# Agent 修改\n", "expected_etag": version}
+    monkeypatch.setattr(provider_mod, "stream_chat_events", _fake_events([
+        [("tool_call", _tc(0, "update_note", json.dumps(args)))],
+        [("content", "完成")],
+    ]))
+
+    events = stream_agent(ctx, ctx.settings_provider(), [{"role": "user", "content": "修改笔记"}])
+    assert next(events)["type"] == "tool_call"
+    confirmation = next(events)
+    assert confirmation["type"] == "confirm"
+    assert confirmation["preview"]["path"] == "a.md"
+    assert "-# 原文" in confirmation["preview"]["diff"]
+    assert "+# Agent 修改" in confirmation["preview"]["diff"]
+    if edited_while_reviewing:
+        ctx.vault.root.joinpath("a.md").write_bytes("# 外部修改\n".encode("utf-8"))
+    assert ctx.registry.resolve(confirmation["request_id"], "allow")
+    assert not ctx.registry.resolve(confirmation["request_id"], "deny")
+    result = next(events)
+    assert result["type"] == "tool_result"
+    assert result["status"] == ("conflict" if edited_while_reviewing else "ok")
+    assert ctx.registry.resolve(confirmation["request_id"], "allow")
+    assert not ctx.registry.resolve(confirmation["request_id"], "deny")
+    assert ctx.vault.read_markdown("a.md").content == (
+        "# 外部修改\n" if edited_while_reviewing else "# Agent 修改\n"
+    )
+    assert len(ctx.history.list_versions("a.md")) == (0 if edited_while_reviewing else 1)
+    list(events)
+
+
+def test_update_note_rejects_missing_and_stale_versions_before_confirmation(client, monkeypatch):
+    from app.rag import provider as provider_mod
+
+    _configure_agent(client)
+    ctx = _make_ctx(client)
+    ctx.vault.create("a.md", "file", "原文")
+    status, result = agent_tools.execute(ctx, "read_note", {"path": "a.md"})
+    assert status == "ok" and ctx.vault.read_markdown("a.md").etag in result
+    args = {"path": "a.md", "content": "不应写入"}
+    monkeypatch.setattr(provider_mod, "stream_chat_events", _fake_events([
+        [("tool_call", _tc(0, "update_note", json.dumps(args)))],
+        [("tool_call", _tc(0, "update_note", json.dumps({**args, "expected_etag": "0" * 40})))],
+        [("content", "版本检查失败")],
+    ]))
+
+    events = list(stream_agent(ctx, ctx.settings_provider(), [{"role": "user", "content": "修改笔记"}]))
+    assert not any(event["type"] == "confirm" for event in events)
+    assert [event["status"] for event in events if event["type"] == "tool_result"] == ["error", "conflict"]
+    assert ctx.vault.read_markdown("a.md").content == "原文"
+
+
+def test_agent_update_uses_normal_save_index_and_change_events(client, monkeypatch):
+    from app.rag import provider as provider_mod
+
+    _configure_agent(client)
+    state = client.app.state
+    path = "a.md"
+    original = "# 原文\r\n"
+    state.vault.root.joinpath(path).write_bytes(b"\xef\xbb\xbf" + original.encode("utf-8"))
+    version = state.vault.read_markdown(path).etag
+    args = {"path": path, "content": "# Agent\n\nupdated42\n", "expected_etag": version}
+    monkeypatch.setattr(provider_mod, "stream_chat_events", _fake_events([
+        [("tool_call", _tc(0, "update_note", json.dumps(args)))],
+        [("content", "完成")],
+    ]))
+    register = state.agent_registry.register
+
+    def approve(request_id, pending):
+        register(request_id, pending)
+        assert state.agent_registry.resolve(request_id, "allow")
+
+    notices = []
+    monkeypatch.setattr(state.agent_registry, "register", approve)
+    monkeypatch.setattr(state.event_hub, "publish", notices.append)
+    response = client.post("/api/v1/ai/agent/chat", json={"message": "更新 a.md"})
+
+    assert response.status_code == 200
+    assert '"status": "ok"' in response.text
+    saved = state.vault.read_markdown(path)
+    assert saved.bom and saved.content == "# Agent\r\n\r\nupdated42\r\n"
+    assert state.history.list_versions(path)
+    assert any(item["path"] == path for item in state.indexer.search("updated42"))
+    assert {"type": "file_changed", "path": path, "etag": saved.etag} in notices
+    assert {"type": "tree_changed"} in notices
+
+
+def test_document_scope_limits_tools_paths_and_history(client, monkeypatch):
+    from app.rag import provider as provider_mod
+
+    _configure_agent(client)
+    client.post("/api/v1/files", json={"path": "a.md", "initial_content": "本篇正文"})
+    session = client.post("/api/v1/ai/agent/session", json={
+        "messages": [{"role": "assistant", "content": "上次全库任务的材料"}],
+    }).json()["session"]
+    fake_events = _fake_events([
+        [
+            ("tool_call", _tc(0, "read_note", '{"path":"b.md"}')),
+            ("tool_call", _tc(1, "knowledge_search", '{"query":"所有文件"}')),
+            ("tool_call", _tc(2, "read_note", '{"path":"a.md"}')),
+        ],
+    ])
+
+    def model(cfg, messages, **kwargs):
+        assert {entry["function"]["name"] for entry in kwargs["tools"]} == {"read_note", "update_note"}
+        assert all("上次全库任务" not in message.get("content", "") for message in messages)
+        return fake_events(cfg, messages, **kwargs)
+
+    monkeypatch.setattr(provider_mod, "stream_chat_events", model)
+    response = client.post("/api/v1/ai/agent/chat", json={
+        "message": "阅读仅限本文", "session_id": session["id"], "document_path": "a.md",
+    })
+    assert response.status_code == 200
+    assert "本次任务只允许访问笔记 a.md" in response.text
+    assert "工具未启用或不在允许列表" in response.text
+    assert "本篇正文" in response.text
+
+
+def test_closing_stream_discards_pending_confirmation(client, monkeypatch):
+    from app.rag import provider as provider_mod
+
+    _configure_agent(client)
+    ctx = _make_ctx(client)
+    monkeypatch.setattr(provider_mod, "stream_chat_events", _fake_events([
+        [("tool_call", _tc(0, "create_note", '{"path":"abandoned.md","content":"x"}'))],
+    ]))
+    events = stream_agent(ctx, ctx.settings_provider(), [{"role": "user", "content": "创建笔记"}])
+    next(events)
+    confirmation = next(events)
+    events.close()
+    assert not ctx.registry.resolve(confirmation["request_id"], "allow")
+    assert not ctx.vault.root.joinpath("abandoned.md").exists()
+
+
+def test_confirmation_expiry_blocks_late_approval():
+    registry = AgentRegistry()
+    registry.register("expired", PendingConfirm(expires_at=time.monotonic()))
+    assert not registry.resolve("expired", "allow")
+    assert registry.wait("expired") == "deny"
 
 
 def test_sql_tool_rejects_non_select(client: TestClient):

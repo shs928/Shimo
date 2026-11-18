@@ -88,7 +88,10 @@ def test_agent_update_enters_history(client):
         ai_store=client.app.state.ai_store,
         history=client.app.state.history,
     )
-    status, _ = execute(ctx, "update_note", {"path": "a.md", "content": "# Agent 版\n\nAgent 新内容。\n"})
+    version = ctx.vault.read_markdown("a.md").etag
+    status, _ = execute(ctx, "update_note", {
+        "path": "a.md", "content": "# Agent 版\n\nAgent 新内容。\n", "expected_etag": version,
+    })
     assert status == "ok"
 
     versions = client.get("/api/v1/history", params={"path": "a.md"}).json()["versions"]

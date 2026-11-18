@@ -37,7 +37,8 @@ onBeforeUnmount(() => window.removeEventListener('tab-saved', onSaved))
     <div class="panel-title">大纲</div>
     <div v-if="loading" class="panel-empty">加载中…</div>
     <div v-else-if="headings.length === 0" class="panel-empty">无标题</div>
-    <div
+    <button
+      type="button"
       v-for="(h, i) in headings"
       :key="i"
       class="outline-item"
@@ -46,6 +47,6 @@ onBeforeUnmount(() => window.removeEventListener('tab-saved', onSaved))
       @click="jump(h.slug)"
     >
       {{ h.text }}
-    </div>
+    </button>
   </div>
 </template>

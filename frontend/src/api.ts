@@ -3,6 +3,8 @@ import type {
   FileContent,
   MovePlan,
   NodeInfo,
+  NoteListOptions,
+  NoteListPage,
   TemplateCatalog,
   TemplateDetail,
   TemplateDraft,
@@ -73,6 +75,16 @@ export const api = {
   logout: () => request<{ ok: boolean }>('/api/v1/auth/logout', { method: 'POST' }),
 
   tree: (path = '') => request<{ entries: NodeInfo[] }>(`/api/v1/tree?path=${encodeURIComponent(path)}`),
+
+  listNotes: ({ directory, query, sort, cursor, limit, signal }: NoteListOptions = {}) => {
+    const params = new URLSearchParams()
+    if (directory !== undefined) params.set('directory', directory)
+    if (query) params.set('q', query)
+    if (sort) params.set('sort', sort)
+    if (cursor) params.set('cursor', cursor)
+    if (limit !== undefined) params.set('limit', String(limit))
+    return request<NoteListPage>(`/api/v1/notes?${params}`, { signal })
+  },
 
   readFile: (path: string) =>
     request<FileContent>(`/api/v1/files/content?path=${encodeURIComponent(path)}`),
@@ -454,17 +466,17 @@ export const api = {
     }),
 
   /** Agent 对话（流式 SSE） */
-  aiAgentChat: (message: string, sessionId?: string, signal?: AbortSignal) =>
+  aiAgentChat: (message: string, sessionId?: string, signal?: AbortSignal, documentPath?: string) =>
     fetch('/api/v1/ai/agent/chat', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, session_id: sessionId ?? null }),
+      body: JSON.stringify({ message, session_id: sessionId ?? null, document_path: documentPath }),
       signal,
     }),
 
   aiAgentConfirm: (requestId: string, decision: 'allow' | 'deny') =>
-    request<{ ok: boolean }>('/api/v1/ai/agent/confirm', {
+    request<{ ok: boolean; message?: string }>('/api/v1/ai/agent/confirm', {
       method: 'POST',
       body: JSON.stringify({ request_id: requestId, decision }),
     }),
@@ -473,7 +485,8 @@ export const api = {
     request<{ sessions: Array<{ id: string; title: string; updated_at: string }> }>('/api/v1/ai/agent/sessions'),
 
   aiAgentCreateSession: () =>
-    request<{ session_id: string }>('/api/v1/ai/agent/session', { method: 'POST' }),
+    request<{ session: { id: string } }>('/api/v1/ai/agent/session', { method: 'POST', body: '{}' })
+      .then(({ session }) => ({ session_id: session.id })),
 
   aiAgentSession: (sessionId: string) =>
     request<{ session: { id: string; title: string; messages: unknown[]; updated_at: string } | null }>(

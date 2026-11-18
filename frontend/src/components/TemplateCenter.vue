@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import {
   ArrowLeft,
+  MoreHorizontal,
   BookOpen,
   BriefcaseBusiness,
   CalendarDays,
@@ -229,6 +230,8 @@ function openCreate(fromCurrent = false): void {
   }
   dialog.value = 'create'
 }
+
+defineExpose({ createFromNote: () => openCreate(true) })
 
 function openMetadata(): void {
   if (!detail.value || detail.value.source !== 'custom') return
@@ -516,11 +519,13 @@ onBeforeUnmount(() => window.removeEventListener('templates-changed', onTemplate
           <p>从清晰的结构开始写作，也可以把自己的最佳实践沉淀为模板。</p>
         </div>
         <div class="template-hero-actions">
-          <button class="btn" @click="dialog = 'categories'"><FolderCog :size="14" /> 分类管理</button>
-          <button class="btn" @click="importInput?.click()"><Upload :size="14" /> 导入</button>
-          <button class="btn" @click="exportAll"><Download :size="14" /> 导出我的模板</button>
-          <button class="btn" :disabled="!currentNote" @click="openCreate(true)"><FilePlus2 :size="14" /> 当前笔记存为模板</button>
           <button class="btn btn--primary" @click="openCreate(false)"><Plus :size="14" /> 新建模板</button>
+          <details class="template-more"><summary aria-label="更多模板操作"><MoreHorizontal :size="18" /></summary><div class="workspace-menu">
+            <button @click="dialog = 'categories'"><FolderCog :size="14" /> 分类管理</button>
+            <button @click="importInput?.click()"><Upload :size="14" /> 导入</button>
+            <button @click="exportAll"><Download :size="14" /> 导出我的模板</button>
+            <button :disabled="!currentNote" @click="openCreate(true)"><FilePlus2 :size="14" /> 当前笔记存为模板</button>
+          </div></details>
           <input ref="importInput" class="hidden-input" type="file" accept=".md,text/markdown" multiple @change="pickImport" />
         </div>
       </header>

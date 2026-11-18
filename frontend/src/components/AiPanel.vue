@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { History, RefreshCw, Send, Settings2, Square, Plus, Trash2 } from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Bot, Check, Copy, Database, History, RefreshCw, Send, Settings2, Square, Plus, Trash2 } from 'lucide-vue-next'
 import { api } from '../api'
 import { openTab } from '../store'
-import AiSettings from './AiSettings.vue'
+import MarkdownPreview from './MarkdownPreview.vue'
 import IconButton from './IconButton.vue'
 import EmptyState from './EmptyState.vue'
 
-const emit = defineEmits<{ (e: 'notify', message: string, kind: 'info' | 'error'): void }>()
+const props = withDefaults(defineProps<{ mode?: 'rag' | 'free'; home?: boolean }>(), { mode: 'rag', home: false })
+const emit = defineEmits<{ (e: 'notify', message: string, kind: 'info' | 'error'): void; (e: 'busy', value: boolean): void; (e: 'settings'): void; (e: 'activity', value: boolean): void }>()
 
 interface Status {
   enabled: boolean
@@ -38,21 +39,28 @@ interface ChatMessage {
 }
 
 const status = ref<Status | null>(null)
-const showSettings = ref(false)
-const mode = ref<'rag' | 'free'>('rag')
+const mode = computed(() => props.mode)
+const statusError = ref(false)
+const composer = ref<HTMLTextAreaElement | null>(null)
+const messageRoot = ref<HTMLElement | null>(null)
+const banks: Record<'rag' | 'free', ChatMessage[]> = { rag: [], free: [] }
 const sessionId = ref<string | null>(null)
 
 const input = ref('')
 const messages = ref<ChatMessage[]>([])
 const busy = ref(false)
+const copied = ref<number | null>(null)
 let controller: AbortController | null = null
 let statTimer: number | undefined
+let copyTimer: number | undefined
 
 async function loadStatus(): Promise<void> {
   try {
+    statusError.value = false
     status.value = await api.aiStatus()
   } catch {
     status.value = null
+    statusError.value = true
   }
 }
 
@@ -135,18 +143,23 @@ async function deleteFreeSession(id: string): Promise<void> {
 
 async function send(): Promise<void> {
   const text = input.value.trim()
-  if (!text || busy.value) return
+  if (!text || busy.value || !status.value?.enabled || !status.value.chat_configured) return
+  const requestMode = mode.value
   input.value = ''
   messages.value.push({ role: 'user', content: text, sources: [] })
   messages.value.push({ role: 'assistant', content: '', sources: [] })
+  const assistant = messages.value[messages.value.length - 1]
   busy.value = true
   controller = new AbortController()
 
   try {
-    const resp = await api.aiChat(text, mode.value, mode.value === 'free' ? sessionId.value ?? undefined : undefined, controller.signal)
+    const resp = await api.aiChat(text, requestMode, requestMode === 'free' ? sessionId.value ?? undefined : undefined, controller.signal)
     if (!resp.ok || !resp.body) {
-      const detail = await resp.text()
-      emit('notify', `AI 请求失败：${detail.slice(0, 120)}`, 'error')
+      const responseText = await resp.text()
+      let detail = responseText
+      try { const body = JSON.parse(responseText); detail = typeof body.detail === 'string' ? body.detail : '请检查输入内容与 AI 配置' } catch { /* 非 JSON 错误仍给出简短说明 */ }
+      assistant.content = `请求未完成：${detail.slice(0, 180)}`
+      emit('notify', assistant.content, 'error')
       return
     }
     const reader = resp.body.getReader()
@@ -168,13 +181,10 @@ async function send(): Promise<void> {
           if (payload.type === 'session') {
             sessionId.value = payload.session_id
           } else if (payload.type === 'delta') {
-            const assistant = messages.value[messages.value.length - 1]
             assistant.content += payload.content
           } else if (payload.type === 'done') {
-            const assistant = messages.value[messages.value.length - 1]
             assistant.sources = payload.sources ?? []
           } else if (payload.type === 'error') {
-            const assistant = messages.value[messages.value.length - 1]
             assistant.content = `错误：${payload.error}`
           }
         } catch {
@@ -185,7 +195,6 @@ async function send(): Promise<void> {
   } catch (e) {
     const err = e as Error
     if (err.name !== 'AbortError') {
-      const assistant = messages.value[messages.value.length - 1]
       assistant.content = `错误：${err.message}`
     }
   } finally {
@@ -199,13 +208,46 @@ function stop(): void {
 }
 
 function retry(): void {
-  const last = [...messages.value].reverse().find((m) => m.role === 'user')
-  if (last) {
-    messages.value.pop()
-    messages.value.pop()
-    input.value = last.content
+  if (busy.value) return
+  const index = messages.value.map(message => message.role).lastIndexOf('user')
+  const last = messages.value[index]
+  if (!last) return
+  input.value = last.content
+  messages.value = messages.value.slice(0, index)
+  void send()
+}
+
+async function ask(question: string): Promise<void> { input.value = question; await nextTick(); composer.value?.focus() }
+
+async function newQuestion(): Promise<void> {
+  if (busy.value) return
+  messages.value = []
+  copied.value = null
+  input.value = ''
+  await nextTick()
+  composer.value?.focus()
+}
+
+async function copyAnswer(message: ChatMessage, index: number): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(message.content)
+    copied.value = index
+    window.clearTimeout(copyTimer)
+    copyTimer = window.setTimeout(() => { copied.value = null }, 2000)
+  } catch {
+    emit('notify', '复制未完成，请选中回答后手动复制', 'error')
   }
 }
+defineExpose({ ask })
+watch(mode, (next, previous) => { banks[previous] = messages.value; messages.value = banks[next] })
+watch(busy, value => emit('busy', value))
+watch(() => messages.value.length, value => emit('activity', value > 0))
+watch(() => messages.value.at(-1)?.content, async () => {
+  const target = messageRoot.value
+  const nearBottom = target ? target.scrollHeight - target.scrollTop - target.clientHeight < 120 : false
+  await nextTick()
+  if (nearBottom && target) target.scrollTop = target.scrollHeight
+})
 
 /** 来源显示：标题 · 章节 · 行号 */
 function sourceLabel(s: Source): { title: string; meta: string } {
@@ -218,107 +260,48 @@ function sourceLabel(s: Source): { title: string; meta: string } {
 
 function jumpSource(s: Source): void {
   // 非 Markdown 文档走只读预览标签；Markdown 正常打开
+  window.dispatchEvent(new CustomEvent('open-note', { detail: s.path }))
   void openTab(s.path).catch((e) => emit('notify', (e as Error).message, 'error'))
-}
-
-function onSettingsSaved(): void {
-  void loadStatus()
 }
 
 onMounted(() => {
   void loadStatus()
   void loadFreeSessions()
   window.addEventListener('ai-open', onAiOpen)
+  window.addEventListener('ai-settings-changed', onAiOpen)
   statTimer = window.setInterval(pollStat, 3000)
 })
 
 onBeforeUnmount(() => {
   controller?.abort()
   window.clearInterval(statTimer)
+  window.clearTimeout(copyTimer)
   window.removeEventListener('ai-open', onAiOpen)
+  window.removeEventListener('ai-settings-changed', onAiOpen)
 })
 </script>
 
 <template>
-  <div class="ai-panel">
-    <div class="panel-header">
-      <span class="panel-header-title">AI 问答</span>
-      <span v-if="status" class="panel-header-count">{{ status.enabled ? '已启用' : '未启用' }}</span>
-      <div class="panel-header-actions">
-        <IconButton title="AI 设置" @click="showSettings = !showSettings"><Settings2 :size="14" /></IconButton>
+  <div class="ai-panel" :class="{ 'ai-panel--home': home, 'ai-panel--empty': !messages.length }">
+    <div v-if="mode === 'rag' && messages.length" class="ai-conversation-toolbar"><span><Database :size="14" /> 知识库问答</span><button type="button" class="btn btn--quiet" :disabled="busy" @click="newQuestion"><Plus :size="14" /> 新问答</button></div>
+    <div v-if="mode === 'free'" class="ai-session-toolbar"><span>{{ sessionId ? '当前对话' : '新对话' }}</span><div><IconButton title="会话历史" @click="showSessions = !showSessions"><History :size="14" /></IconButton><IconButton title="新会话" :disabled="busy" @click="newFreeSession"><Plus :size="14" /></IconButton></div></div>
+    <div v-if="showSessions && mode === 'free'" class="agent-sessions"><div v-for="s in freeSessions" :key="s.id" class="agent-session-row"><button class="agent-session-name" :disabled="busy" :class="{ on: s.id === sessionId }" @click="openFreeSession(s.id)">{{ s.title }}</button><IconButton title="删除" :disabled="busy" kind="danger" @click="deleteFreeSession(s.id)"><Trash2 :size="12" /></IconButton></div><div v-if="!freeSessions.length" class="panel-empty">暂无会话</div></div>
+    <div v-if="statusError" class="ai-configuration"><span>暂时无法获取 AI 状态</span><button class="btn" @click="loadStatus">重新加载</button></div>
+    <div v-else-if="status && (!status.enabled || !status.chat_configured)" class="ai-configuration"><Bot :size="19" /><div><strong>连接你的 AI 助手</strong><span>配置模型后，即可基于知识库提问。</span></div><button class="btn" @click="emit('settings')"><Settings2 :size="13" /> 配置 AI</button></div>
+    <div ref="messageRoot" class="ai-messages" aria-label="问答记录" :aria-busy="busy">
+      <template v-if="messages.length === 0"><slot name="welcome"><EmptyState><template #icon><Bot :size="28" /></template><strong>让知识回应你的问题</strong><span>{{ mode === 'rag' ? '基于知识库寻找答案，引用可回到原文。' : '开始一段自由对话，继续探索你的想法。' }}</span></EmptyState></slot></template>
+      <div v-for="(m, i) in messages" :key="i" class="ai-msg" :class="m.role">
+        <div class="ai-msg-role">{{ m.role === 'user' ? '你' : '拾墨助手' }}<button v-if="m.role === 'assistant' && m.content && !busy" type="button" class="ai-copy-answer" :aria-label="copied === i ? '已复制回答' : '复制回答'" @click="copyAnswer(m, i)"><Check v-if="copied === i" :size="13" /><Copy v-else :size="13" /><span>{{ copied === i ? '已复制' : '复制' }}</span></button></div>
+        <MarkdownPreview v-if="m.role === 'assistant' && m.content" :content="m.content" current-path="__assistant__.md" class="ai-markdown" />
+        <div v-else class="ai-msg-content">{{ m.content || (busy ? '正在思考…' : '已停止生成') }}</div>
+        <details v-if="m.role === 'assistant' && m.sources.length" class="ai-sources" open><summary>参考了 {{ m.sources.length }} 处内容</summary><button v-for="source in m.sources" :key="source.index" class="ai-source" :title="source.path" @click="jumpSource(source)"><span class="source-number">{{ source.index }}</span><span><span class="ai-source-path">{{ sourceLabel(source).title }}</span><span class="ai-source-meta">{{ sourceLabel(source).meta.replace(/^ · /, '') }}</span></span></button></details>
       </div>
     </div>
-
-    <template v-if="showSettings">
-      <AiSettings @notify="(m, k) => emit('notify', m, k)" @saved="onSettingsSaved" />
-    </template>
-
-    <template v-else>
-      <!-- 模式切换 -->
-      <div class="ai-mode-row">
-        <div class="seg ai-mode-seg">
-          <button :class="{ on: mode === 'rag' }" @click="mode = 'rag'">知识库问答</button>
-          <button :class="{ on: mode === 'free' }" @click="mode = 'free'">自由对话</button>
-        </div>
-        <template v-if="mode === 'free'">
-          <IconButton title="会话历史" @click="showSessions = !showSessions"><History :size="13" /></IconButton>
-          <IconButton title="新会话" @click="newFreeSession"><Plus :size="13" /></IconButton>
-        </template>
-      </div>
-
-      <!-- 自由对话会话列表 -->
-      <div v-if="showSessions" class="agent-sessions">
-        <div v-for="s in freeSessions" :key="s.id" class="agent-session-row">
-          <button class="agent-session-name" :class="{ on: s.id === sessionId }" @click="openFreeSession(s.id)">
-            {{ s.title }}
-          </button>
-          <IconButton title="删除" kind="danger" @click="deleteFreeSession(s.id)"><Trash2 :size="12" /></IconButton>
-        </div>
-        <div v-if="!freeSessions.length" class="panel-empty">暂无会话</div>
-      </div>
-
-      <!-- 状态行 -->
-      <div v-if="status" class="ai-statusline">
-        <span v-if="status.enabled">
-          {{ status.chunks }} 块 / 已嵌入 {{ status.embedded }}
-        </span>
-        <span v-else>AI 未启用，请在设置中配置</span>
-        <span v-if="status.embedding_active && (status.worker_alive || status.chunks > status.embedded)" class="ai-status-busy">
-          <RefreshCw :size="11" class="spin" /> 后台嵌入中
-        </span>
-      </div>
-
-      <!-- 研究边注消息流 -->
-      <div class="ai-messages">
-        <EmptyState v-if="messages.length === 0">
-          <template #icon><History :size="22" /></template>
-          {{ mode === 'rag' ? '输入问题，AI 基于知识库回答并标注来源（标题 · 章节 · 行号）' : '输入问题与 AI 自由对话（可跨轮记忆）' }}
-        </EmptyState>
-        <div v-for="(m, i) in messages" :key="i" class="ai-msg" :class="m.role">
-          <div class="ai-msg-role">{{ m.role === 'user' ? '你' : mode === 'rag' ? 'AI · 知识库问答' : 'AI · 自由对话' }}</div>
-          <div class="ai-msg-content">{{ m.content || '…' }}</div>
-          <div v-if="m.role === 'assistant' && m.sources.length" class="ai-sources">
-            <span class="ai-sources-label">来源</span>
-            <button v-for="s in m.sources" :key="s.index" class="ai-source" @click="jumpSource(s)">
-              <span class="ai-source-path">[{{ s.index }}] {{ sourceLabel(s).title }}</span>
-              <span class="ai-source-meta">{{ sourceLabel(s).meta }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 输入行 -->
-      <div class="ai-input-row">
-        <input
-          v-model="input"
-          :placeholder="mode === 'rag' ? '基于知识库提问…' : '自由对话…'"
-          :disabled="busy"
-          @keyup.enter="send"
-        />
-        <IconButton v-if="busy" title="停止" @click="stop"><Square :size="14" /></IconButton>
-        <IconButton v-else title="发送" @click="send"><Send :size="14" /></IconButton>
-        <IconButton v-if="messages.length" title="重试上一个问题" @click="retry"><RefreshCw :size="14" /></IconButton>
-      </div>
-    </template>
+    <form class="ai-composer" @submit.prevent="send">
+      <div v-if="mode === 'rag'" class="ai-composer-scope"><Database :size="13" /><span>整个知识库</span><span class="ai-scope-detail">自动检索相关笔记</span></div>
+      <textarea ref="composer" v-model="input" rows="2" maxlength="4000" aria-label="输入问题" :placeholder="mode === 'rag' ? '向你的知识库提问…' : '聊聊你的想法…'" :disabled="busy" @keydown.enter.exact="!$event.isComposing && ($event.preventDefault(), send())" />
+      <div class="ai-composer-footer"><span><kbd>Enter</kbd> 发送 <span class="ai-keyboard-extra">· <kbd>Shift + Enter</kbd> 换行</span></span><div><IconButton v-if="messages.length && !busy" title="重新生成上个回答" @click="retry"><RefreshCw :size="14" /></IconButton><button v-if="busy" type="button" class="ai-send" aria-label="停止生成" @click="stop"><Square :size="15" /></button><button v-else type="submit" class="ai-send" aria-label="发送问题" :disabled="!input.trim() || !status?.enabled || !status?.chat_configured"><Send :size="15" /></button></div></div>
+    </form>
+    <div v-if="!messages.length && $slots.suggestions" class="ai-suggestions"><slot name="suggestions" /></div>
   </div>
 </template>

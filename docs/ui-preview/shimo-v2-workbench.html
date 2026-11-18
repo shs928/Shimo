@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾墨 · 三栏工作台交互线框</title>
+<style>
+  :root { color-scheme:light; font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif; color:#25322c; --accent:#285d4e; --muted:#586860; --line:#d9dfd8; }
+  * { box-sizing:border-box }
+  body { margin:0; background:#fcfbf7 }
+  button,input,textarea { font:inherit; color:inherit }
+  button { cursor:pointer; border:0; border-radius:5px; background:transparent; padding:7px 10px; text-align:left }
+  button:hover { background:#e7ede5 }
+  button:focus-visible,input:focus-visible,textarea:focus-visible { outline:2px solid #307763; outline-offset:2px }
+  [hidden] { display:none!important }
+  #desk { display:grid; grid-template-columns:clamp(185px,14.5vw,232px) clamp(254px,21vw,322px) minmax(0,1fr); height:100vh; height:100dvh }
+  nav,.index,main { min-width:0; overflow:auto }
+  nav { background:#edf0e9; padding:29px 17px 16px; display:flex; flex-direction:column; gap:15px; border-right:1px solid var(--line) }
+  .wordmark { display:flex; align-items:center; gap:10px; font:600 24px/1.3 "Songti SC","SimSun",serif; padding:0 7px 20px }
+  .stamp { background:var(--accent); border-radius:7px 7px 11px 3px; color:white; font-size:20px; padding:5px 9px }
+  .primary { background:var(--accent); color:white; text-align:center; font-weight:600 }
+  .primary:hover { background:#1c483c }
+  small,.sub { color:var(--muted); font-size:12px }
+  .nav-label { padding:12px 8px 0; font-size:12px; color:var(--muted) }
+  .nav-buttons { display:grid; gap:4px }
+  .nav-buttons button { width:100%; padding:9px 12px }
+  .nav-buttons button[aria-current=true] { background:#d8e5d9; box-shadow:inset 3px 0 var(--accent); font-weight:600 }
+  .demo { margin-top:auto; padding:16px 8px 0; border-top:1px solid #cbd5ca; line-height:1.85 }
+  .index { display:flex; flex-direction:column; padding:22px 16px 14px; background:#f8f9f5; border-right:1px solid var(--line) }
+  .search { width:100%; border:1px solid var(--line); border-radius:6px; background:white; padding:9px 12px }
+  .list-head,header,.tools,.actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+  .list-head { justify-content:space-between; margin:22px 2px 12px }
+  h2 { font-size:16px; margin:0 }
+  .notes { display:grid; grid-template-columns:minmax(0,1fr); gap:4px }
+  .note { padding:13px 12px; width:100%; min-width:0; border:1px solid transparent; text-align:left }
+  .note strong,.note span,.note small { display:block }
+  .note span { margin:5px 0 7px; color:var(--muted); overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  .note[aria-current=true] { background:white; border-color:#b7cbbd; box-shadow:inset 3px 0 var(--accent) }
+  .list-footer { margin-top:auto; padding:18px 4px 0 }
+  main { background:#fffefa; display:flex; flex-direction:column }
+  header { padding:13px clamp(16px,3vw,46px); border-bottom:1px solid var(--line); min-height:62px }
+  .headings { flex:1; min-width:140px }
+  .crumb { color:var(--muted); font-size:12px }
+  .outline { border:1px solid #adbbaf; background:#fffefa }
+  .tools { padding:8px clamp(16px,3vw,46px); border-bottom:1px solid var(--line); min-height:48px }
+  .tools button[aria-pressed=true] { background:#e1ece4; font-weight:600 }
+  .paper { width:min(100%,824px); margin:0 auto; padding:clamp(25px,6vh,68px) clamp(20px,4vw,62px) 56px }
+  h1 { margin:3px 0 0; font:600 clamp(20px,2vw,28px)/1.35 "Songti SC","SimSun",serif; overflow-wrap:anywhere }
+  #format { display:inline-flex; gap:3px; border-left:1px solid var(--line); padding-left:8px }
+  #reading { font-size:17px; line-height:1.85; overflow-wrap:anywhere }
+  #reading h3 { font-size:19px; margin:30px 0 10px }
+  #reading p { margin:10px 0 }
+  #editing { width:100%; min-height:310px; resize:vertical; border:1px solid var(--line); padding:14px; border-radius:4px; font:16px/1.75 Consolas,"Microsoft YaHei",monospace }
+  dialog { margin-right:0; width:min(432px,100%); height:100%; max-height:100%; max-width:100%; border:0; border-left:1px solid var(--line); padding:26px; color:inherit; background:#fafbf7 }
+  dialog::backdrop { background:rgba(31,47,37,.16) }
+  dialog .list-head { margin:0 0 18px }
+  .source { background:#edf2e9; padding:12px; border-radius:6px; margin:12px 0 20px; overflow-wrap:anywhere }
+  #addition { white-space:pre-wrap; overflow-wrap:anywhere; background:#e3efe4; border-left:3px solid #397256; padding:14px; font:inherit }
+  .mobile { display:none }
+  .tools { gap:3px; padding:7px clamp(12px,1.6vw,24px) }
+  #format { display:contents }
+  .tools button,.tools select { min-height:32px; padding:4px 7px }
+  .tools select { max-width:96px; border:1px solid var(--line); border-radius:4px; background:#fffefa; color:inherit }
+  .tools button:disabled,.popup button:disabled { opacity:.48;cursor:default }
+  .tools .ink { width:28px; height:28px; padding:3px; border:1px solid var(--line); border-radius:4px; cursor:pointer }
+  #reading { min-height:40vh; outline:none }
+  #reading[contenteditable=true]:focus { box-shadow:0 2px var(--line) }
+  #reading:empty::before { content:attr(data-placeholder); color:var(--muted); pointer-events:none }
+  #reading pre,#reading blockquote { white-space:pre-wrap; background:#eff3ed; padding:12px 16px; margin:12px 0; border-left:3px solid #738c7d }
+  #reading img { max-width:100% } #reading table {border-collapse:collapse} #reading td,#reading th {border:1px solid var(--line);padding:5px 12px}
+  .popup { position:fixed; z-index:3; padding:5px; border:1px solid var(--line); border-radius:8px; background:#fffefa; box-shadow:0 8px 26px #13291c28; min-width:175px; max-height:min(65vh,415px); overflow:auto }
+  .popup button { display:block; width:100% }
+  .popup button:focus { outline:2px solid var(--accent);outline-offset:-2px }
+  .paper:fullscreen { max-width:none; width:100%; overflow:auto; background:#fffefa; padding:7vh max(8vw,calc((100vw - 780px)/2)) }
+  @media print { nav,.index,header button,.tools,#feedback,#findbar,dialog,.popup{display:none!important} #desk,main{display:block;height:auto;overflow:visible} .paper{width:100%;padding:15px} }
+  #actionDialog {margin:auto;width:min(420px,94vw);height:auto;border:1px solid var(--line);border-radius:10px}
+  #actionDialog textarea {width:100%;margin:12px 0;padding:9px}
+  #feedback {min-height:1.55em; padding:0 16px;color:var(--accent)}
+  #findbar {padding:6px 16px;background:#f1f4ed}
+  @media(max-width:1023px) {
+    #desk { grid-template-columns:255px minmax(0,1fr) }
+    nav { display:none }
+    #desk[data-view=nav] nav { display:flex }
+    #desk[data-view=nav] .index { display:none }
+    .folder-toggle { display:inline-block }
+  }
+  @media(max-width:700px) {
+    #desk { grid-template-columns:1fr }
+    #desk[data-view=doc] .index,#desk[data-view=list] main,#desk[data-view=nav] main { display:none }
+    .back { display:inline-block }
+    button { min-height:44px }
+    .paper { padding:25px 20px }
+    .tools { flex-wrap:nowrap; overflow-x:auto; flex-shrink:0 }
+    .tools>* , .tools #format>* {flex-shrink:0; white-space:nowrap}
+  }
+</style>
+</head>
+<body>
+<div id="desk" data-view="list">
+  <nav aria-label="笔记库">
+    <div class="wordmark"><span class="stamp" aria-hidden="true">拾</span>拾墨</div>
+    <button class="primary" id="newNote">＋ 新建笔记</button>
+    <div class="nav-label">我的笔记库</div>
+    <div class="nav-buttons" id="folders"></div>
+    <small class="demo">交互线框 · 示例笔记<br>手动保存可下载本地副本</small>
+  </nav>
+  <section class="index" aria-label="笔记列表">
+    <button class="mobile folder-toggle" id="openFolders">‹ 笔记库</button>
+    <input class="search" id="search" type="search" placeholder="搜索全部笔记" aria-label="搜索全部笔记">
+    <div class="list-head"><h2 id="scope"></h2><small id="listOrder">最近修改</small></div>
+    <div class="notes" id="notes"></div>
+    <small id="count" class="list-footer"></small>
+  </section>
+  <main>
+    <header><button class="mobile back" id="back">‹ 列表</button><div class="headings"><span class="crumb" id="crumb"></span><h1 id="title"></h1></div><small id="meta"></small><button id="save">保存</button><button id="share">分享</button><button id="find">文内查找</button><button id="docMenu">文稿操作 ▾</button><button class="outline" id="openAgent">笔记助手</button></header>
+    <div id="findbar" hidden><input id="needle" type="search" aria-label="文内查找关键词" placeholder="查找当前笔记"><button id="findPrev">上一处</button><button id="findNext">下一处</button><span id="found" role="status"></span><button id="findClose">关闭查找</button></div>
+    <div class="tools" role="toolbar" aria-label="文稿工具栏"><button id="read">阅读</button><button id="edit">编辑</button><span id="format"></span></div>
+    <small id="feedback" role="status"></small>
+    <article class="paper"><div id="reading" tabindex="0" data-placeholder="开始书写…" aria-label="笔记正文"></div></article>
+  </main>
+</div>
+<dialog id="agent" aria-labelledby="agentTitle">
+  <div class="list-head"><h2 id="agentTitle">笔记助手</h2><button class="outline" id="closeAgent">关闭</button></div>
+  <small>本次使用的材料</small><div class="source" id="agentSource"></div>
+  <p>将纪要里以“约定”开头的段落整理为文末行动清单。</p>
+  <button class="primary" id="suggest">从本文提取行动项</button>
+  <section id="proposal" hidden><h3>建议追加到文末</h3><pre id="addition"></pre><div class="actions"><button class="primary" id="apply">应用修改</button><button class="outline" id="reject">放弃建议</button></div></section>
+  <p id="agentStatus" role="status"></p>
+  <button id="undoApply" class="outline" hidden>撤回本次修改</button>
+  <p class="sub">本地模拟，用于审阅交互，无需配置模型。</p>
+</dialog>
+<div id="commandPopup" class="popup" role="menu" aria-label="笔记命令" hidden></div>
+<dialog id="actionDialog" aria-labelledby="actionTitle"><form method="dialog"><h2 id="actionTitle"></h2><p id="actionDetail"></p><textarea id="actionValue" rows="3" aria-label="操作内容"></textarea><div class="actions"><button id="actionOk" class="primary" value="ok">确定</button><button value="cancel">关闭</button></div></form></dialog>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const folders = ['项目周会','阅读摘录','写作手记'];
+const notes = [
+  {folder:folders[0],title:'周三 · 工作台评审',date:'11月18日',body:'今天只讨论一件事：下一次打开笔记时，怎样尽快接着写。\n\n## 讨论记录\n大家先浏览同一目录里的几篇文稿，再回到手上的正文。列表里能看见开头两行，比只显示文件名更容易找到昨天的想法。\n\n## 接下来的安排\n约定：周五前整理三份旧笔记，检查迁移后的章节与引用。\n\n约定：下次评审直接演示从选区到审阅修改的完整过程。'},
+  {folder:folders[0],title:'周一 · 资料梳理',date:'11月16日',body:'本周先梳理散落在周会记录中的决定。\n\n## 归档\n约定：将已经完成的事项补上原始纪要链接。'},
+  {folder:folders[0],title:'上周回顾',date:'11月13日',body:'讨论记录里保留当时的理由，周报里保留结论。\n\n约定：下次整理时区分已确定的决定和待讨论的问题。'},
+  {folder:folders[1],title:'摘录与原文',date:'11月12日',body:'摘录保留出处，下一次阅读时才能回到完整语境。\n\n## 阅读时的问题\n这段话支持了什么结论？'},
+  {folder:folders[2],title:'开篇之前',date:'11月11日',body:'动笔前先写下读者会带走的一个想法，再决定结构。'}
+];
+let folder = folders[0], current = notes[0], editing = true, draft = null, applied = null;
+function make(tag, value) { const el = document.createElement(tag); el.textContent = value; return el; }
+function view(name) { byId('desk').dataset.view = name; }
+function renderList() {
+  const query = byId('search').value.trim().toLocaleLowerCase();
+  const visible = notes.filter(n => query ? (n.title+n.body).toLocaleLowerCase().includes(query) : n.folder === folder)
+    .sort((a,b)=>Number(Boolean(b.pinned))-Number(Boolean(a.pinned)));
+  byId('scope').textContent = query ? '搜索结果' : folder;
+  byId('notes').replaceChildren();
+  for (const n of visible) {
+    const row = make('button','');
+    row.className='note'; row.setAttribute('aria-current', String(n===current));
+    row.append(make('strong',(n.star?'★ ':'')+n.title),make('span',n.body.split('\n').find(Boolean) || '空笔记'),make('small',(n.pinned?'置顶 · ':'')+(query ? n.folder+' · '+n.date : n.date)));
+    row.onclick=()=>{ current=n; render(); view('doc'); };
+    byId('notes').append(row);
+  }
+  if (!visible.length) byId('notes').append(make('p',query ? '没有找到匹配的笔记。' : '这个目录还没有笔记。'));
+  byId('count').textContent=visible.length+' 篇笔记';
+}
+function renderDocument() {
+  byId('title').textContent=current.title; byId('crumb').textContent='笔记库  /  '+current.folder;
+  byId('meta').textContent=current.dirty?'本页有修改':current.date+'更新';
+  byId('format').hidden=!editing; byId('reading').contentEditable=String(editing);
+  byId('edit').setAttribute('aria-pressed',String(editing)); byId('read').setAttribute('aria-pressed',String(!editing));
+  if(current.rich!==undefined) {byId('reading').innerHTML=current.rich; return;}
+  byId('reading').replaceChildren();
+  for (const line of current.body.split('\n').filter(Boolean)) {
+    const heading=line.startsWith('## ');
+    const paragraph=make(heading?'h3':'p','');
+    const value=heading?line.slice(3):line.replace(/^- \[ \] /,'☐ ').replace(/^- /,'• ');
+    for(const part of value.split(/(\*\*[^*]+\*\*)/g)) {
+      paragraph.append(part.startsWith('**') && part.endsWith('**') ? make('strong',part.slice(2,-2)) : document.createTextNode(part));
+    }
+    byId('reading').append(paragraph);
+  }
+}
+function render() {
+  if(typeof resetEditorUI==='function') resetEditorUI();
+  for (const el of byId('folders').children) el.setAttribute('aria-current',String(el.textContent===folder));
+  renderList(); renderDocument();
+}
+for (const name of folders) {
+  const button=make('button',name);
+  button.onclick=()=>{folder=name; current=notes.find(n=>n.folder===name) || current; byId('search').value=''; render(); view('list');};
+  byId('folders').append(button);
+}
+function markUpdated() {
+  current.date='刚刚'; notes.splice(notes.indexOf(current),1); notes.unshift(current);
+}
+byId('newNote').onclick=()=>{
+  current={folder,title:'新笔记 '+(notes.filter(n=>n.folder===folder&&n.title.startsWith('新笔记 ')).length+1),date:'刚刚',body:''};
+  notes.unshift(current); byId('search').value=''; editing=true; render(); view('doc'); byId('reading').focus();
+};
+byId('search').oninput=renderList;
+byId('openFolders').onclick=()=>view('nav'); byId('back').onclick=()=>view('list');
+byId('read').onclick=()=>{editing=false; renderDocument();};
+byId('edit').onclick=()=>{editing=true; renderDocument(); byId('reading').focus();};
+const agent=byId('agent');
+function agentView(message='') {
+  byId('agentSource').textContent=current.folder+' / '+current.title;
+  byId('proposal').hidden=!draft; byId('addition').textContent=draft?.addition.trim() || '';
+  byId('suggest').hidden=Boolean(draft); byId('agentStatus').textContent=message;
+  byId('undoApply').hidden=!(applied?.note===current && applied.after===current.body && applied.richAfter===current.rich);
+}
+byId('openAgent').onclick=()=>{if(draft?.note!==current) draft=null; agentView(); agent.showModal();};
+byId('closeAgent').onclick=()=>agent.close();
+byId('suggest').onclick=()=>{
+  const items=current.body.split('\n').filter(s=>s.startsWith('约定：')).map(s=>'- [ ] '+s.slice(3));
+  if(!items.length) {agentView('这篇笔记没有标为“约定”的内容。可切换到项目周会里的纪要。'); return;}
+  const addition='\n\n## 行动清单\n'+items.join('\n');
+  if(current.body.includes(addition)) {agentView('这份行动清单已在文末。'); return;}
+  draft={note:current,base:current.body,addition}; agentView('等待你审阅');
+};
+byId('apply').onclick=()=>{
+  if(!draft || draft.note!==current || draft.base!==current.body) {draft=null; agentView('原文已经变化，请重新生成建议。'); return;}
+  applied={note:current,before:current.body,richBefore:current.rich,after:current.body+draft.addition};
+  if(current.rich!==undefined){
+    const box=document.createElement('div'); box.innerHTML=current.rich;
+    for(const line of draft.addition.trim().split('\n')) box.append(make(line.startsWith('## ')?'h3':'p',line.replace(/^## /,'').replace(/^- \[ \] /,'☐ ')));
+    current.rich=box.innerHTML;
+  }
+  current.body=applied.after; applied.richAfter=current.rich; current.dirty=true; draft=null; markUpdated(); editing=false; render(); agentView('已将行动清单追加到这篇示例笔记。');
+};
+byId('reject').onclick=()=>{draft=null; agentView('已放弃建议。');};
+byId('undoApply').onclick=()=>{
+  if(applied?.note!==current || applied.after!==current.body || applied.richAfter!==current.rich) {agentView('笔记已有后续修改，请重新审阅。'); return;}
+  current.body=applied.before; current.rich=applied.richBefore; current.dirty=true; applied=null; markUpdated(); render(); agentView('已撤回这次追加。');
+};
+render();
+</script>
+<script src="workbench-editor.js"></script>
+</body>
+</html>

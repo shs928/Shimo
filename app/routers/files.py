@@ -150,6 +150,22 @@ def trash(request: Request, vault: Vault = Depends(get_vault)) -> dict:
 # ---------- 写入 ----------
 
 
+def save_markdown(request: Request, vault: Vault, path: str, content: str, etag: str | None) -> FileContent:
+    result = vault.write_markdown(
+        path, content, etag,
+        on_before_write=lambda rel, text, etag: request.app.state.history.save_snapshot(rel, text),
+    )
+    _mark_self_write(request, result.path)
+    _notify_template_change(request, result.path)
+    warning = _safe_index(request, result.path, "index")
+    rag_warning = _safe_index(request, result.path, "rag")
+    if warning and not rag_warning:
+        result.index_warning = f"知识索引失败：{warning}"
+    elif rag_warning:
+        result.index_warning = f"AI 索引失败：{rag_warning}"
+    return result
+
+
 @router.put("/files/content", dependencies=_write_deps)
 def save_file(
     request: Request,
@@ -158,35 +174,26 @@ def save_file(
     payload: ContentIn = None,
     if_match: str | None = Header(default=None),
 ) -> FileContent:
-    result = vault.write_markdown(
-        path, payload.content, if_match,
-        on_before_write=lambda rel, text, etag: request.app.state.history.save_snapshot(rel, text),
-    )
-    _mark_self_write(request, path)
-    _notify_template_change(request, path)
-    warning = _safe_index(request, path, "index")
-    rag_warning = _safe_index(request, path, "rag")
-    if warning and not rag_warning:
-        result.index_warning = f"知识索引失败：{warning}"
-    elif rag_warning:
-        result.index_warning = f"AI 索引失败：{rag_warning}"
-    return result
+    return save_markdown(request, vault, path, payload.content, if_match)
 
 
-@router.post("/files", dependencies=_write_deps)
-def create(
-    request: Request,
-    vault: Vault = Depends(get_vault),
-    indexer: Indexer = Depends(get_indexer),
-    payload: CreateIn = None,
-) -> NodeInfo:
-    node = vault.create(payload.path, payload.type, payload.initial_content)
+def create_entry(request: Request, vault: Vault, path: str, kind: str, content: str) -> NodeInfo:
+    node = vault.create(path, kind, content)
     _mark_self_write(request, node.path)
     _notify_template_change(request, node.path)
     if node.type == "file":
         _safe_index(request, node.path, "index")
         _safe_index(request, node.path, "rag")
     return node
+
+
+@router.post("/files", dependencies=_write_deps)
+def create(
+    request: Request,
+    vault: Vault = Depends(get_vault),
+    payload: CreateIn = None,
+) -> NodeInfo:
+    return create_entry(request, vault, payload.path, payload.type, payload.initial_content)
 
 
 @router.post("/files/move/preview", dependencies=_write_deps)

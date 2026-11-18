@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ArrowDown,
+  MoreHorizontal,
+  LayoutTemplate,
   ArrowRight,
   ChevronDown,
   ChevronRight,
@@ -31,12 +33,30 @@ import {
 } from '../store'
 import type { NodeInfo } from '../types'
 
-const emit = defineEmits<{ (e: 'notify', message: string, kind: 'info' | 'error'): void; (e: 'navigated'): void }>()
+const props = defineProps<{ directoryOnly?: boolean; directory?: string }>()
+const emit = defineEmits<{
+  (e: 'notify', message: string, kind: 'info' | 'error'): void
+  (e: 'navigated'): void
+  (e: 'templates'): void
+  (e: 'directory', path: string): void
+}>()
 
+const actionMenu = ref<HTMLDetailsElement | null>(null)
+const rowMenu = ref('')
+async function beginCreate(kind: 'file' | 'dir'): Promise<void> {
+  creating.value = kind
+  if (actionMenu.value) actionMenu.value.open = false
+  await nextTick()
+  treeEl.value?.querySelector<HTMLInputElement>('.create-row input')?.focus()
+}
+defineExpose({ createNote: () => void beginCreate('file') })
 const newName = ref('')
 const creating = ref<'file' | 'dir' | null>(null)
 /** 当前工作目录（新建/上传的目标位置），空 = 根目录 */
-const activeDir = ref('')
+const activeDir = ref(props.directory ?? '')
+watch(() => props.directory, path => {
+  if (path !== undefined) activeDir.value = path
+})
 const uploading = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 const treeEl = ref<HTMLElement | null>(null)
@@ -159,8 +179,7 @@ function onDrop(event: DragEvent): void {
   void uploadFiles(event.dataTransfer?.files ?? null)
 }
 
-async function openDir(path: string): Promise<void> {
-  activeDir.value = path
+async function toggleDir(path: string): Promise<void> {
   toggle(path)
   if (isExpanded(path) && !state.treeChildren.has(path)) {
     try {
@@ -172,8 +191,15 @@ async function openDir(path: string): Promise<void> {
   }
 }
 
+async function openDir(path: string): Promise<void> {
+  activeDir.value = path
+  emit('directory', path)
+  if (!props.directoryOnly || !isExpanded(path)) await toggleDir(path)
+}
+
 function goRoot(): void {
   activeDir.value = ''
+  emit('directory', '')
 }
 
 function childrenOf(dir: NodeInfo | null): NodeInfo[] {
@@ -185,7 +211,7 @@ function renderTree(dirs: NodeInfo[]): Array<{ node: NodeInfo; depth: number }> 
   const out: Array<{ node: NodeInfo; depth: number }> = []
   const walk = (items: NodeInfo[], depth: number) => {
     for (const item of items) {
-      out.push({ node: item, depth })
+      if (!props.directoryOnly || item.type === 'dir') out.push({ node: item, depth })
       if (item.type === 'dir' && isExpanded(item.path)) {
         walk(childrenOf(item), depth + 1)
       }
@@ -215,6 +241,7 @@ async function handleCreate(type: 'file' | 'dir'): Promise<void> {
     creating.value = null
     await reloadActiveDir()
     emit('notify', '已创建', 'info')
+    if (type === 'file') emit('navigated')
   } catch (e) {
     emit('notify', (e as Error).message, 'error')
   }
@@ -234,6 +261,20 @@ function onTreeRefresh(): void {
   void refreshTree()
   void reloadActiveDir()
 }
+
+const restoringDirectories = new Set<string>()
+watch(() => [state.root, ...state.expanded], async () => {
+  for (const path of [...state.expanded].sort((a, b) => a.length - b.length)) {
+    if (state.treeChildren.has(path) || restoringDirectories.has(path)) continue
+    restoringDirectories.add(path)
+    try { state.treeChildren.set(path, (await api.tree(path)).entries) }
+    catch { state.expanded.delete(path) }
+    finally { restoringDirectories.delete(path) }
+  }
+}, { immediate: true })
+function closeRowMenu(event: MouseEvent): void { if (!(event.target as Element).closest('.tree-ops')) rowMenu.value = '' }
+onMounted(() => document.addEventListener('mousedown', closeRowMenu))
+onBeforeUnmount(() => document.removeEventListener('mousedown', closeRowMenu))
 
 onMounted(() => window.addEventListener('tree-refresh', onTreeRefresh))
 onBeforeUnmount(() => window.removeEventListener('tree-refresh', onTreeRefresh))
@@ -271,7 +312,7 @@ function onTreeKeydown(e: KeyboardEvent): void {
     case 'ArrowRight':
       if (node.type === 'dir' && !isExpanded(node.path)) {
         e.preventDefault()
-        void openDir(node.path)
+        void (props.directoryOnly ? toggleDir(node.path) : openDir(node.path))
       }
       break
     case 'ArrowLeft':
@@ -311,6 +352,10 @@ async function rename(path: string, name: string): Promise<void> {
     }
     await api.move(path, dst, refactor)
     renameOpenTab(path, dst)
+    if (activeDir.value === path || activeDir.value.startsWith(path + '/')) {
+      activeDir.value = dst + activeDir.value.slice(path.length)
+      emit('directory', activeDir.value)
+    }
     await refreshTree()
     await reloadActiveDir()
     emit('notify', refactor ? `已重命名，并更新 ${plan.affected_links} 处引用` : '已重命名', 'info')
@@ -323,7 +368,7 @@ async function remove(path: string): Promise<void> {
   if (!window.confirm(`移入回收站？\n${path}`)) return
   try {
     await deletePath(path)
-    if (activeDir.value.startsWith(path + '/') || activeDir.value === path) activeDir.value = ''
+    if (activeDir.value.startsWith(path + '/') || activeDir.value === path) goRoot()
     await reloadActiveDir()
     emit('notify', '已移入回收站', 'info')
   } catch (e) {
@@ -343,9 +388,10 @@ async function remove(path: string): Promise<void> {
     @dragover="onDragOver"
     @dragleave="onDragLeave"
     @keydown="onTreeKeydown"
+    @keydown.esc="rowMenu = ''"
   >
     <!-- 当前目录面包屑 + 返回根目录 -->
-    <div class="tree-pathbar">
+    <div v-if="!directoryOnly" class="tree-pathbar">
       <button class="tree-pathseg" title="返回根目录" @click="goRoot">
         <Home :size="12" /> 根目录
       </button>
@@ -354,31 +400,22 @@ async function remove(path: string): Promise<void> {
         <button class="tree-pathseg" :title="c.path" @click="openDir(c.path)">{{ c.name }}</button>
       </template>
     </div>
+    <button v-if="directoryOnly" type="button" class="tree-root-folder" :aria-current="activeDir === '' ? 'location' : undefined" @click="goRoot">
+      <Home :size="15" /> 知识库根目录
+    </button>
 
-    <!-- 新建 / 上传目标目录 -->
     <div class="tree-createbar">
-      <button class="btn" title="新建笔记" @click="creating = creating === 'file' ? null : 'file'">
-        <FilePlus2 :size="14" /> 笔记
-      </button>
-      <button class="btn" title="新建文件夹" @click="creating = creating === 'dir' ? null : 'dir'">
-        <FolderPlus :size="13" /> 文件夹
-      </button>
-      <button
-        class="btn"
-        title="上传文档（PDF/Word/TXT/CSV/MD）"
-        :disabled="uploading"
-        @click="fileInput?.click()"
-      >
-        <Upload :size="14" /> 上传
-      </button>
-      <button class="btn" title="从网页链接导入（HTML/PDF）" @click="openImportUrlDialog">
-        <Link2 :size="14" /> 链接
-      </button>
+      <button class="tree-new-note" title="新建笔记" @click="beginCreate('file')"><FilePlus2 :size="15" /> 新建笔记</button>
+      <details ref="actionMenu" class="tree-actions-menu" @keydown.esc="actionMenu && (actionMenu.open = false)">
+        <summary title="更多文档操作" aria-label="更多文档操作"><MoreHorizontal :size="17" /></summary>
+        <div class="workspace-menu">
+          <button @click="beginCreate('dir')"><FolderPlus :size="14" /> 新建文件夹</button>
+          <button @click="emit('templates'); actionMenu && (actionMenu.open = false)"><LayoutTemplate :size="14" /> 从模板新建</button>
+          <button :disabled="uploading" @click="fileInput?.click(); actionMenu && (actionMenu.open = false)"><Upload :size="14" /> 上传文档</button>
+          <button @click="openImportUrlDialog(); actionMenu && (actionMenu.open = false)"><Link2 :size="14" /> 从链接导入</button>
+        </div>
+      </details>
       <input ref="fileInput" type="file" class="hidden-input" :accept="IMPORT_ACCEPT" multiple @change="onFilePicked" />
-      <span class="tree-target" :title="`新建/上传目标：${dirLabel()}`">
-        <ArrowDown :size="12" />
-        <span>{{ dirLabel() }}</span>
-      </span>
     </div>
 
     <div v-if="creating" class="create-row">
@@ -401,18 +438,22 @@ async function remove(path: string): Promise<void> {
         v-for="row in flat"
         :key="row.node.path"
         class="tree-row"
-        :class="{ active: row.node.type === 'file' && state.activePath === row.node.path }"
+        :class="{ active: row.node.type === 'dir' ? directoryOnly && activeDir === row.node.path : state.activePath === row.node.path }"
         :style="{ paddingLeft: 8 + row.depth * 14 + 'px' }"
         :data-tree-row="row.node.path"
         role="treeitem"
         :aria-level="row.depth + 1"
         :aria-expanded="row.node.type === 'dir' ? isExpanded(row.node.path) : undefined"
-        :aria-selected="row.node.type === 'file' ? state.activePath === row.node.path : undefined"
+        :aria-selected="row.node.type === 'file' ? state.activePath === row.node.path : directoryOnly ? activeDir === row.node.path : undefined"
         tabindex="0"
         @click="onRowClick(row.node)"
       >
         <template v-if="row.node.type === 'dir'">
-          <span class="tree-caret" title="展开/折叠">
+          <button v-if="directoryOnly" type="button" class="tree-caret tree-expand" :aria-label="isExpanded(row.node.path) ? '折叠目录' : '展开目录'" tabindex="-1" @click.stop="toggleDir(row.node.path)">
+            <ChevronRight v-if="!isExpanded(row.node.path)" :size="13" />
+            <ChevronDown v-else :size="13" />
+          </button>
+          <span v-else class="tree-caret" title="展开/折叠">
             <ChevronRight v-if="!isExpanded(row.node.path)" :size="13" />
             <ChevronDown v-else :size="13" />
           </span>
@@ -421,26 +462,24 @@ async function remove(path: string): Promise<void> {
             <Folder v-else :size="14" />
           </span>
           <span class="tree-dir">{{ row.node.name }}</span>
-          <span class="tree-ops">
-            <IconButton title="重命名" kind="accent" @click.stop="rename(row.node.path, row.node.name)">
-              <Pencil :size="12" />
-            </IconButton>
-            <IconButton title="删除文件夹" kind="danger" @click.stop="remove(row.node.path)">
-              <Trash2 :size="12" />
-            </IconButton>
+          <span class="tree-ops" @click.stop>
+            <IconButton :title="`更多操作：${row.node.name}`" :aria-expanded="rowMenu === row.node.path" @click.stop="rowMenu = rowMenu === row.node.path ? '' : row.node.path"><MoreHorizontal :size="14" /></IconButton>
+            <div v-if="rowMenu === row.node.path" class="workspace-menu tree-row-menu" @keydown.esc.stop="rowMenu = ''">
+              <button @click.stop="rowMenu = ''; rename(row.node.path, row.node.name)"><Pencil :size="13" /> 重命名</button>
+              <button class="danger-text" @click.stop="rowMenu = ''; remove(row.node.path)"><Trash2 :size="13" /> 移入回收站</button>
+            </div>
           </span>
         </template>
         <template v-else>
           <span class="tree-caret" />
           <span class="tree-icon"><FileText :size="14" /></span>
-          <button class="tree-file" @click.stop="openFile(row.node.path)">{{ basename(row.node.path) }}</button>
-          <span class="tree-ops">
-            <IconButton title="重命名" kind="accent" @click.stop="rename(row.node.path, row.node.name)">
-              <Pencil :size="12" />
-            </IconButton>
-            <IconButton title="删除文件" kind="danger" @click.stop="remove(row.node.path)">
-              <Trash2 :size="12" />
-            </IconButton>
+          <button class="tree-file" @click.stop="openFile(row.node.path)">{{ basename(row.node.path).replace(/\.md$/i, '') }}</button>
+          <span class="tree-ops" @click.stop>
+            <IconButton :title="`更多操作：${row.node.name}`" :aria-expanded="rowMenu === row.node.path" @click.stop="rowMenu = rowMenu === row.node.path ? '' : row.node.path"><MoreHorizontal :size="14" /></IconButton>
+            <div v-if="rowMenu === row.node.path" class="workspace-menu tree-row-menu" @keydown.esc.stop="rowMenu = ''">
+              <button @click.stop="rowMenu = ''; rename(row.node.path, row.node.name)"><Pencil :size="13" /> 重命名</button>
+              <button class="danger-text" @click.stop="rowMenu = ''; remove(row.node.path)"><Trash2 :size="13" /> 移入回收站</button>
+            </div>
           </span>
         </template>
       </div>

@@ -62,13 +62,14 @@ onBeforeUnmount(() => window.removeEventListener('tab-saved', onSaved))
             <span>{{ k }}</span>
             <span class="meta-val" :title="String(v)">{{ String(v) }}</span>
           </div>
-          <EmptyState v-if="kvEntries.length === 0" class="empty-state--fill">无额外属性</EmptyState>
+          <p v-if="kvEntries.length === 0" class="meta-empty">尚未添加自定义属性</p>
         </div>
-        <div class="meta-group">
+        <details class="meta-file-details"><summary>文件详情</summary><div class="meta-group">
           <div class="meta-kv"><span>大小</span><span class="meta-val">{{ fmtSize(meta.size) }}</span></div>
           <div class="meta-kv"><span>修改时间</span><span class="meta-val">{{ fmtTime(meta.mtime_ns) }}</span></div>
           <div class="meta-kv"><span>ETag</span><span class="meta-val mono" :title="meta.etag">{{ meta.etag.slice(0, 14) }}…</span></div>
         </div>
+        </details>
         <p class="meta-hint">在文件顶部用 <code>---</code> 写 YAML 属性，保存后自动展示。</p>
       </template>
       <EmptyState v-else class="empty-state--fill">无文件信息</EmptyState>

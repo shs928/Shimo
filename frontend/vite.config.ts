@@ -11,7 +11,8 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:8848',
+      // 保留浏览器 Host，使后端 Origin/Host 同源校验在开发模式下同样有效。
+      '/api': { target: 'http://127.0.0.1:8848', changeOrigin: false },
     },
   },
   test: {

@@ -6,3 +6,6 @@
 @import './styles/assistant.css';
 @import './styles/templates.css';
 @import './styles/responsive.css';
+
+@import './styles/shell.css';
+@import './styles/notebook.css';

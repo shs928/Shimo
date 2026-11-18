@@ -56,7 +56,9 @@ watch(
       previousFocus = document.activeElement as HTMLElement | null
       document.addEventListener('keydown', onKeydown)
       await nextTick()
-      focusables()[0]?.focus() ?? dialog.value?.focus()
+      const first = focusables()[0]
+      if (first) first.focus()
+      else dialog.value?.focus()
     } else {
       document.removeEventListener('keydown', onKeydown)
       previousFocus?.focus()

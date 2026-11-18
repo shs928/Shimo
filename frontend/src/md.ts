@@ -99,6 +99,10 @@ export async function renderAfter(root: HTMLElement): Promise<void> {
     const src = img.getAttribute('src')
     if (src) img.setAttribute('src', resolveAssetUrl(src))
   })
+  root.querySelectorAll('a[href^="assets/"]').forEach((link) => {
+    const href = link.getAttribute('href')
+    if (href) link.setAttribute('href', resolveAssetUrl(href))
+  })
 
   // 直接 Markdown 链接指向 .md（非 WikiLink）：在当前应用内打开
   root.querySelectorAll('a[href^="/api/v1/raw/"]').forEach((a) => {

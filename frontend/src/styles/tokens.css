@@ -16,7 +16,7 @@
   --ink-hover: rgba(0, 0, 0, 0.075); /* 列表悬停 b3-list-hover */
   --ink-rule: #e0e0e0; /* 分隔线 b3-theme-surface-lighter */
   --ink-rule-strong: #c8ccd6; /* 强分隔线 b3-theme-on-surface-lighter */
-  --ink-scrim: rgba(220, 220, 220, 0.4); /* 遮罩 b3-mask-background */
+  --ink-scrim: rgba(25, 30, 40, 0.24); /* 遮罩 b3-mask-background */
 
   /* —— 普通文字 —— */
   --ink-main: #222; /* b3-theme-on-background */
@@ -101,10 +101,10 @@
     Georgia, serif;
   --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "楷体", "AR PL UKai CN", serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "Liberation Mono",
-    "Courier New", monospace;
+    "Microsoft YaHei", "PingFang SC", monospace;
 
   /* —— 字号与字重 —— */
-  --text-xs: 11px;
+  --text-xs: 12px;
   --text-sm: 12px;
   --text-base: 14px;
   --text-md: 15px;
@@ -143,14 +143,14 @@
   --icon-stroke-strong: 2;
 
   /* —— 阴影：卡片浮起 + 控件微投影（思源 dock 阴影） —— */
-  --shadow-card: 0 0 24px rgba(0, 0, 0, 0.2);
+  --shadow-card: none;
   --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.12);
   --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.2); /* b3-dialog-shadow */
 
   /* —— 版心 / 栏宽 —— */
-  --width-spine: 42px; /* 思源 dock 宽度 */
-  --width-sidebar: 268px;
-  --width-right: 312px;
+  --width-spine: 36px; /* 思源 dock 宽度 */
+  --width-sidebar: 248px;
+  --width-right: 304px;
   --width-read: 70ch;
   --width-edit: 86ch;
 
@@ -213,7 +213,7 @@
 
   --color-on-solid: #ffffff;
   --color-selection: rgba(53, 117, 240, 0.34);
-  --shadow-card: 0 0 24px rgba(0, 0, 0, 0.5);
+  --shadow-card: none;
   --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.12);
 }

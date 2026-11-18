@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Folder, FolderOpen, Home, Loader2 } from 'lu
 import { api } from '../api'
 import type { NodeInfo } from '../types'
 
-const props = withDefaults(defineProps<{ modelValue: string; label?: string }>(), { label: '保存位置' })
+const props = withDefaults(defineProps<{ modelValue: string; label?: string; treeLabel?: string }>(), { label: '保存位置', treeLabel: '选择保存目录' })
 const emit = defineEmits<{ (e: 'update:modelValue', path: string): void }>()
 
 const roots = ref<NodeInfo[]>([])
@@ -71,7 +71,7 @@ onMounted(async () => {
     <div class="directory-current" :title="modelValue || '知识库根目录'">
       <FolderOpen :size="14" /> {{ modelValue || '知识库根目录' }}
     </div>
-    <div class="directory-tree" role="tree" aria-label="选择保存目录">
+    <div class="directory-tree" role="tree" :aria-label="treeLabel">
       <button
         type="button"
         class="directory-row"

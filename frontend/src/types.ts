@@ -9,6 +9,30 @@ export interface NodeInfo {
   etag?: string | null
 }
 
+export interface NoteListItem {
+  path: string
+  title: string
+  snippet: string
+  mtime_ns: number
+  size: number
+  kind: 'markdown' | 'document'
+}
+
+export interface NoteListPage {
+  items: NoteListItem[]
+  next_cursor: string | null
+}
+
+export interface NoteListOptions {
+  /** 省略时检索全库；空字符串表示根目录的直属文稿。 */
+  directory?: string
+  query?: string
+  sort?: 'updated' | 'title'
+  cursor?: string
+  limit?: number
+  signal?: AbortSignal
+}
+
 export interface FileContent {
   path: string
   content: string

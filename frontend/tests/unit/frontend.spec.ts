@@ -78,6 +78,35 @@ describe('store tab 判别联合', () => {
     store.closePathAndDescendants('dir')
     expect(store.state.tabs.map((t) => t.path)).toEqual(['other.md'])
   })
+
+  it.each([
+    ['v1', 'dirty'],
+    ['v2', 'conflict'],
+  ])('从本地恢复草稿时按磁盘版本 %s 决定是否可直接保存', async (diskVersion, expectedState) => {
+    const { api } = await import('../../src/api')
+    const store = await import('../../src/store')
+    const path = '草稿测试.md'
+    const file = { path, content: '# 磁盘内容', etag: 'v1', mtime_ns: 0, size: 1, bom: false, newline: '\n' }
+    const read = vi.spyOn(api, 'readFile').mockResolvedValue(file)
+    try {
+      await store.openTab(path)
+      const tab = store.activeTab()!
+      tab.content = '# 未保存草稿'
+      tab.saveState = 'dirty'
+      expect(store.persistDraft(tab)).toBe(true)
+
+      store.state.tabs = []
+      read.mockResolvedValue({ ...file, etag: diskVersion })
+      await store.openTab(path)
+      expect(store.activeTab()).toMatchObject({
+        content: '# 未保存草稿', savedContent: '# 磁盘内容', etag: 'v1',
+        initialMode: 'edit', saveState: expectedState,
+      })
+    } finally {
+      store.closeTab(path)
+      read.mockRestore()
+    }
+  })
 })
 
 describe('workspace 持久化', () => {

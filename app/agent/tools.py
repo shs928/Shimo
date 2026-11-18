@@ -11,12 +11,14 @@ import base64
 import json
 import re
 from pathlib import Path
+from typing import Callable
 
 from ..rag.provider import ProviderConfig, generate_image
-from ..services.vault import Vault, VaultError
+from ..services.history import HistoryStore
+from ..services.path_guard import PathError, is_hidden_rel, normalize_rel
+from ..services.vault import ConflictError, FileContent, NodeInfo, Vault, VaultError
 from .system_prompt import DEFAULT_AGENT_SYSTEM_PROMPT
 
-_SAFE_NAME_RE = re.compile(r"^[\w\u4e00-\u9fff][\w\u4e00-\u9fff ._-]*$")
 _IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif"}
 
 # OpenAI 兼容 function 定义（给 LLM 的 tools 参数）
@@ -37,7 +39,7 @@ TOOL_SCHEMAS: list[dict] = [
         "type": "function",
         "function": {
             "name": "read_note",
-            "description": "读取知识库中一篇笔记的完整内容。路径形如 'dir/note.md'。",
+            "description": "读取一篇笔记的完整内容和版本 ETag。更新笔记前先调用此工具。",
             "parameters": {
                 "type": "object",
                 "properties": {"path": {"type": "string", "description": "笔记相对路径"}},
@@ -88,14 +90,15 @@ TOOL_SCHEMAS: list[dict] = [
         "type": "function",
         "function": {
             "name": "update_note",
-            "description": "覆盖更新一篇已存在的笔记内容（写入前需用户确认）。",
+            "description": "以 read_note 返回的版本 ETag 覆盖更新一篇笔记。版本冲突时重新读取并生成修改，写入前需用户确认。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string", "description": "笔记相对路径"},
                     "content": {"type": "string", "description": "新的 Markdown 内容"},
+                    "expected_etag": {"type": "string", "description": "read_note 返回的版本 ETag"},
                 },
-                "required": ["path", "content"],
+                "required": ["path", "content", "expected_etag"],
             },
         },
     },
@@ -127,12 +130,18 @@ TOOL_SCHEMAS: list[dict] = [
 
 TOOL_NAMES = {t["function"]["name"] for t in TOOL_SCHEMAS}
 WRITE_TOOLS = {"create_note", "update_note", "image.generate"}
+DOCUMENT_TOOLS = {"read_note", "update_note"}
 
 
 class ToolContext:
     """处理器所需的运行时依赖，由路由按请求注入。"""
 
-    def __init__(self, vault: Vault, indexer, rag, settings_provider, registry, mcp_manager, ai_store, history=None):
+    def __init__(
+        self, vault: Vault, indexer, rag, settings_provider, registry, mcp_manager, ai_store, history=None,
+        *, save_note: Callable[[str, str, str], FileContent] | None = None,
+        create_note: Callable[[str, str], NodeInfo] | None = None,
+        document_path: str | None = None,
+    ):
         self.vault = vault
         self.indexer = indexer
         self.rag = rag
@@ -141,6 +150,9 @@ class ToolContext:
         self.mcp_manager = mcp_manager
         self.ai_store = ai_store
         self.history = history  # HistoryStore | None（Agent 更新进入历史链路）
+        self.save_note = save_note
+        self.create_note = create_note
+        self.document_path = document_path
 
 
 def enabled_schemas(ctx: ToolContext) -> list[dict]:
@@ -151,6 +163,8 @@ def enabled_schemas(ctx: ToolContext) -> list[dict]:
     """
     s = ctx.settings_provider()
     schemas = [t for t in TOOL_SCHEMAS if s.tool_enabled(t["function"]["name"])]
+    if ctx.document_path is not None:
+        return [t for t in schemas if t["function"]["name"] in DOCUMENT_TOOLS]
     for name in ctx.mcp_manager.server_names():
         ctx.mcp_manager.ensure_connected(name)
     for tool in ctx.mcp_manager.tool_entries():
@@ -177,6 +191,8 @@ def authorize(ctx: ToolContext, name: str) -> str:
       "reject"  未知、被禁用、或 MCP 不在 allowlist
     """
     s = ctx.settings_provider()
+    if ctx.document_path is not None and name not in DOCUMENT_TOOLS:
+        return "reject"
     if name.startswith("mcp__"):
         # MCP 工具外部副作用未知：默认需确认，未在 allowlist 中 → 拒绝
         return "confirm" if s.tool_enabled(name) else "reject"
@@ -198,12 +214,32 @@ def tool_summary(name: str, args: dict) -> str:
     return f"{name}({json.dumps(args, ensure_ascii=False)[:80]})"
 
 
+def prepare_note_write(ctx: ToolContext, name: str, args: dict) -> tuple[dict, dict]:
+    """校验并绑定确认时展示的路径、版本和新内容。"""
+    path, content = _note_write_args(ctx, args)
+    prepared = {"path": path, "content": content}
+    if name == "create_note":
+        preview = {"path": path, "content": content}
+    else:
+        version = _required_etag(args)
+        before = ctx.vault.read_markdown(path)
+        if before.etag != version:
+            raise ConflictError("笔记已变更，请重新读取笔记并生成修改")
+        prepared["expected_etag"] = version
+        preview = {"path": path, "etag": version, "diff": HistoryStore.diff(before.content, content)}
+        if not preview["diff"]:
+            preview["diff"] = "正文无变化。" if before.content == content else "仅行尾或末尾换行变化。"
+    return prepared, preview
+
+
 def execute(ctx: ToolContext, name: str, args: dict) -> tuple[str, str]:
-    """执行工具，返回 (status, result_text)。status ∈ ok|error。
+    """执行工具，返回 (status, result_text)。
 
     二次校验：未知 / 被禁用工具拒绝执行（防止绕过 engine 的授权流程直接调用）。
     """
     s = ctx.settings_provider()
+    if ctx.document_path is not None and name not in DOCUMENT_TOOLS:
+        return "error", "此工具超出本次任务的笔记范围"
     if name.startswith("mcp__"):
         if not s.tool_enabled(name):
             return "error", f"MCP 工具未启用或不在允许列表：{name}"
@@ -232,7 +268,9 @@ def execute(ctx: ToolContext, name: str, args: dict) -> tuple[str, str]:
         if name.startswith("mcp__"):
             return ctx.mcp_manager.call(name, args)
         return "error", f"未知工具：{name}"
-    except VaultError as exc:
+    except ConflictError as exc:
+        return "conflict", str(exc)
+    except (PathError, VaultError) as exc:
         return "error", str(exc)
     except Exception as exc:  # 工具失败不中断 Agent 循环
         return "error", f"工具执行失败：{exc}"
@@ -257,9 +295,10 @@ def _search(ctx: ToolContext, args: dict) -> tuple[str, str]:
 
 
 def _read(ctx: ToolContext, args: dict) -> tuple[str, str]:
-    path = str(args.get("path") or "")
+    path = normalize_rel(args.get("path"))
+    _require_document_scope(ctx, path)
     fc = ctx.vault.read_markdown(path)
-    return "ok", f"[{path}]\n\n{fc.content}"
+    return "ok", f"[{path}]\n版本 ETag: {fc.etag}\n\n{fc.content}"
 
 
 def _list(ctx: ToolContext, args: dict) -> tuple[str, str]:
@@ -295,10 +334,10 @@ def _sql(ctx: ToolContext, args: dict) -> tuple[str, str]:
 
 
 def _create(ctx: ToolContext, args: dict) -> tuple[str, str]:
-    path = str(args.get("path") or "").strip()
-    content = str(args.get("content") or "")
-    if not _valid_note_path(path):
-        return "error", f"非法笔记路径：{path}"
+    path, content = _note_write_args(ctx, args)
+    if ctx.create_note is not None:
+        node = ctx.create_note(path, content)
+        return "ok", f"已创建笔记 {node.path}"
     node = ctx.vault.create(path, "file", content)
     try:
         ctx.indexer.index_file(node.path)
@@ -309,20 +348,47 @@ def _create(ctx: ToolContext, args: dict) -> tuple[str, str]:
 
 
 def _update(ctx: ToolContext, args: dict) -> tuple[str, str]:
-    path = str(args.get("path") or "").strip()
-    content = str(args.get("content") or "")
-    if not _valid_note_path(path):
-        return "error", f"非法笔记路径：{path}"
+    path, content = _note_write_args(ctx, args)
+    version = _required_etag(args)
+    if ctx.save_note is not None:
+        result = ctx.save_note(path, content, version)
+        message = f"已更新笔记 {result.path}"
+        if result.index_warning:
+            message += f"。{result.index_warning}"
+        return "ok", message
     on_before = None
     if ctx.history is not None:
         on_before = lambda rel, text, etag: ctx.history.save_snapshot(rel, text)
-    result = ctx.vault.write_markdown(path, content, None, on_before_write=on_before)
+    result = ctx.vault.write_markdown(path, content, version, on_before_write=on_before)
     try:
         ctx.indexer.index_file(path)
         ctx.rag.reindex_file(path, result.content)
     except Exception:
         pass
     return "ok", f"已更新笔记 {path}"
+
+
+def _require_document_scope(ctx: ToolContext, path: str) -> None:
+    if ctx.document_path is not None and path != ctx.document_path:
+        raise VaultError(f"本次任务只允许访问笔记 {ctx.document_path}")
+
+
+def _note_write_args(ctx: ToolContext, args: dict) -> tuple[str, str]:
+    path = normalize_rel(args.get("path"))
+    _require_document_scope(ctx, path)
+    if not path.lower().endswith(".md") or is_hidden_rel(path):
+        raise PathError(f"非法笔记路径：{path}")
+    content = args.get("content")
+    if not isinstance(content, str):
+        raise VaultError("缺少有效的 Markdown 内容")
+    return path, content
+
+
+def _required_etag(args: dict) -> str:
+    version = args.get("expected_etag")
+    if not isinstance(version, str) or not re.fullmatch(r'"[0-9a-f]{40}"|[0-9a-f]{40}', version):
+        raise VaultError("更新笔记需要 read_note 返回的版本 ETag")
+    return version if version.startswith('"') else f'"{version}"'
 
 
 def _analyze(ctx: ToolContext, args: dict) -> tuple[str, str]:
@@ -415,15 +481,6 @@ def _generate(ctx: ToolContext, args: dict) -> tuple[str, str]:
         return "error", f"生成结果不是有效图片：{exc}"
     rel = ctx.vault.create_unique_asset(f"ai-{_slug(prompt)[:20]}{ext}", raw)
     return "ok", f"图片已保存到 {rel}"
-
-
-def _valid_note_path(path: str) -> bool:
-    if not path.endswith(".md"):
-        return False
-    parts = [p for p in path.split("/") if p]
-    if not parts:
-        return False
-    return all(_SAFE_NAME_RE.match(p) for p in parts) and not any(p.startswith(".") for p in parts)
 
 
 def _slug(text: str) -> str:

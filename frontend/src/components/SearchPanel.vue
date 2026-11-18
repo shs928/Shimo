@@ -5,7 +5,7 @@ import { api } from '../api'
 import { openTab } from '../store'
 import { splitHighlight } from '../highlight'
 
-const emit = defineEmits<{ (e: 'notify', message: string, kind: 'info' | 'error'): void }>()
+const emit = defineEmits<{ (e: 'notify', message: string, kind: 'info' | 'error'): void; (e: 'navigated'): void }>()
 
 interface Result {
   path: string
@@ -51,6 +51,7 @@ watch(query, () => {
 async function openResult(path: string): Promise<void> {
   try {
     await openTab(path)
+    emit('navigated')
   } catch (e) {
     emit('notify', (e as Error).message, 'error')
   }
