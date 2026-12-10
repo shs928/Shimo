@@ -1,65 +1,71 @@
 /* ============================================================
-   拾墨 · 思源风格 — 设计令牌
-   色板取自 SiYuan daylight / midnight 主题（CC BY-4.1 原值映射）：
-   app/appearance/themes/{daylight,midnight}/theme.css
-   布局 DNA：灰画布 + 白纸浮动卡片 + 4px 间隙 + 12px 圆角。
-   组件样式一律引用语义 token（--color-*），避免硬编码主题颜色。
-   主题切换由 data-theme 属性驱动（theme.ts 解析系统偏好）。
+   拾墨 · Shimo — 黛青宣纸（Daylight）/ 深邃炭墨（Midnight）设计令牌
+   三层语义架构：基础色阶 → 语义表面与文字 → 组件尺寸与动效
+   兼顾 Bear 的温润阅读纸感、Craft 的精致层次与 Linear 的深色质感
    ============================================================ */
 
 :root,
 :root[data-theme='daylight'] {
-  /* —— 画布与纸面（思源 daylight） —— */
-  --ink-surface: #ebecf0; /* 画布 b3-body-background */
-  --ink-paper: #ffffff; /* 纸面 b3-theme-background */
-  --ink-raised: #f6f6f6; /* 浮层 b3-theme-surface */
-  --ink-hover: rgba(0, 0, 0, 0.075); /* 列表悬停 b3-list-hover */
-  --ink-rule: #e0e0e0; /* 分隔线 b3-theme-surface-lighter */
-  --ink-rule-strong: #c8ccd6; /* 强分隔线 b3-theme-on-surface-lighter */
-  --ink-scrim: rgba(25, 30, 40, 0.24); /* 遮罩 b3-mask-background */
+  /* —— 多级纸面与画布（宣纸暖白 → 温润素灰） —— */
+  --ink-surface: #f2f1ec;        /* 顶栏 / 外框画布 */
+  --ink-sidebar: #f5f4ef;        /* 左栏目录面板 */
+  --ink-list: #faf9f6;           /* 中栏笔记列表 */
+  --ink-paper: #ffffff;          /* 主文稿纸面 / 卡片 */
+  --ink-raised: #eeede7;         /* 微凹控件底色 / 次级胶囊 */
+  --ink-elevated: #ffffff;       /* 悬浮菜单 / 弹窗纸面 */
+  --ink-hover: rgba(24, 34, 30, 0.055);
+  --ink-active: rgba(24, 34, 30, 0.09);
+  --ink-rule: rgba(24, 34, 30, 0.085);
+  --ink-rule-strong: rgba(24, 34, 30, 0.15);
+  --ink-scrim: rgba(16, 22, 20, 0.36);
 
-  /* —— 普通文字 —— */
-  --ink-main: #222; /* b3-theme-on-background */
-  --ink-dim: #5f6368; /* b3-theme-on-surface */
-  --ink-faint: rgba(95, 99, 104, 0.68); /* b3-theme-on-surface-light */
+  /* —— 墨色文字层级（全部满足 WCAG AA+） —— */
+  --ink-main: #181c1a;
+  --ink-dim: #555e5a;
+  --ink-faint: #6e7772;
 
-  /* —— 蓝色主色（思源签名 #3575f0） —— */
-  --ink-accent: #3575f0;
-  --ink-accent-strong: #2861c9;
-  --ink-accent-soft: rgba(53, 117, 240, 0.12); /* primary-lightest */
-  --ink-accent-glow: rgba(53, 117, 240, 0.38); /* primary-lighter */
-  --ink-accent-solid: #3575f0;
-  --ink-accent-solid-hover: #2861c9;
+  /* —— 品牌主色：松墨黛青（全站唯一主色，告别双色打架） —— */
+  --ink-accent: #1d6b56;
+  --ink-accent-strong: #145040;
+  --ink-accent-soft: rgba(29, 107, 86, 0.10);
+  --ink-accent-soft-hover: rgba(29, 107, 86, 0.16);
+  --ink-accent-glow: rgba(29, 107, 86, 0.22);
+  --ink-accent-solid: #1d6b56;
+  --ink-accent-solid-hover: #165745;
 
-  /* —— 状态色（思源卡片配色对） —— */
-  --ink-success: #006b04;
-  --ink-success-strong: #004a03;
-  --ink-success-soft: #d7eed8;
-  --ink-warning: #8a4f00;
-  --ink-warning-strong: #6b3c00;
-  --ink-warning-soft: #ffe8c8;
-  --ink-info: #005599;
-  --ink-info-strong: #00427a;
-  --ink-info-soft: #d6eaf9;
-  --ink-info-solid: #005599;
-  --ink-danger: #a93226;
-  --ink-danger-strong: #7c2015;
-  --ink-danger-soft: #f5d1cf;
-  --ink-danger-solid: #d23f31; /* b3-theme-error */
-  --ink-danger-solid-hover: #b32d20;
+  /* —— 状态色（克制雅致） —— */
+  --ink-success: #157347;
+  --ink-success-strong: #0e5233;
+  --ink-success-soft: rgba(21, 115, 71, 0.11);
+  --ink-warning: #9a5b07;
+  --ink-warning-strong: #784504;
+  --ink-warning-soft: rgba(194, 120, 3, 0.13);
+  --ink-info: #1b6587;
+  --ink-info-strong: #134c66;
+  --ink-info-soft: rgba(27, 101, 135, 0.11);
+  --ink-info-solid: #1f5c4c;
+  --ink-danger: #bd3528;
+  --ink-danger-strong: #8f2319;
+  --ink-danger-soft: rgba(189, 53, 40, 0.10);
+  --ink-danger-solid: #c93b2b;
+  --ink-danger-solid-hover: #ad2f21;
 
-  /* —— Dock（思源 dock 同纸面底色，不再深色） —— */
-  --ink-spine: var(--ink-paper);
+  /* —— Dock 导航 —— */
+  --ink-spine: var(--ink-sidebar);
   --ink-spine-text: var(--ink-dim);
   --ink-spine-accent: var(--ink-accent);
-  --ink-spine-hover: rgba(255, 255, 255, 0.68); /* b3-toolbar-hover */
-  --ink-tooltip-bg: #312f35; /* b3-tooltips-background */
+  --ink-spine-hover: var(--ink-hover);
+  --ink-tooltip-bg: #1c2220;
 
-  /* —— 颜色语义 token —— */
+  /* —— 颜色语义别名 —— */
   --color-bg: var(--ink-surface);
+  --color-sidebar: var(--ink-sidebar);
+  --color-list: var(--ink-list);
   --color-paper: var(--ink-paper);
   --color-raised: var(--ink-raised);
+  --color-elevated: var(--ink-elevated);
   --color-hover: var(--ink-hover);
+  --color-active: var(--ink-active);
   --color-rule: var(--ink-rule);
   --color-rule-strong: var(--ink-rule-strong);
   --color-scrim: var(--ink-scrim);
@@ -69,6 +75,7 @@
   --color-accent: var(--ink-accent);
   --color-accent-strong: var(--ink-accent-strong);
   --color-accent-soft: var(--ink-accent-soft);
+  --color-accent-soft-hover: var(--ink-accent-soft-hover);
   --color-accent-solid: var(--ink-accent-solid);
   --color-accent-solid-hover: var(--ink-accent-solid-hover);
   --color-focus-ring: var(--ink-accent-glow);
@@ -88,132 +95,144 @@
   --color-danger-solid: var(--ink-danger-solid);
   --color-danger-solid-hover: var(--ink-danger-solid-hover);
   --color-on-solid: #ffffff;
-  --color-selection: rgba(53, 117, 240, 0.16);
+  --color-selection: rgba(29, 107, 86, 0.16);
   --color-spine: var(--ink-spine);
   --color-spine-text: var(--ink-spine-text);
   --color-spine-accent: var(--ink-spine-accent);
   --color-spine-hover: var(--ink-spine-hover);
 
-  /* —— 字体角色（无 CDN，系统字体回退栈） —— */
-  --font-ui: BlinkMacSystemFont, Helvetica, "PingFang SC", "Segoe UI",
-    "Microsoft YaHei", "Hiragino Sans GB", "Source Han Sans SC", sans-serif;
-  --font-serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", "宋体",
-    Georgia, serif;
-  --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "楷体", "AR PL UKai CN", serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "Liberation Mono",
-    "Microsoft YaHei", "PingFang SC", monospace;
+  /* —— 字体栈（零外部 CDN，针对中英混排优化） —— */
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Segoe UI", "Microsoft YaHei", "Source Han Sans SC", sans-serif;
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong",
+    Georgia, "Times New Roman", serif;
+  --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "楷体", serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace,
+    SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
 
   /* —— 字号与字重 —— */
   --text-xs: 12px;
-  --text-sm: 12px;
+  --text-sm: 12.5px;
   --text-base: 14px;
   --text-md: 15px;
   --text-lg: 17px;
   --text-xl: 20px;
-  --text-display: 26px;
+  --text-display: 28px;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
 
-  /* —— 间距与形状（思源 6 / 12 圆角体系） —— */
+  /* —— 间距与圆角 —— */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
-  --radius-control: 6px; /* b3-border-radius */
-  --radius-panel: 12px; /* b3-border-radius-b */
-  --radius-overlay: 12px;
-  --radius-card: 12px; /* 浮动卡片 */
-  --radius-sm: calc(var(--radius-control) - 2px); /* b3-border-radius-s */
-  --radius-panel: var(--radius-card); /* 兼容旧引用 */
-  --radius-md: var(--radius-panel);
-  --radius-lg: var(--radius-overlay);
-  --control-h: 32px;
+  --radius-sm: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 12px;
+  --radius-md: 12px;
+  --radius-overlay: 16px;
+  --radius-lg: 16px;
+  --control-h: 34px;
   --touch-min: 44px;
 
-  /* —— 图标体系：避免小尺寸 Lucide 默认描边发糊 —— */
-  --icon-xs: 12px;
-  --icon-sm: 14px;
+  /* —— 图标光学规格 —— */
+  --icon-xs: 13px;
+  --icon-sm: 15px;
   --icon-md: 16px;
   --icon-lg: 18px;
   --icon-xl: 24px;
-  --icon-stroke: 1.75;
+  --icon-stroke: 1.7;
   --icon-stroke-strong: 2;
 
-  /* —— 阴影：卡片浮起 + 控件微投影（思源 dock 阴影） —— */
-  --shadow-card: none;
-  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.12);
-  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.2); /* b3-dialog-shadow */
+  /* —— 细腻多层投影 —— */
+  --shadow-xs: 0 1px 2px rgba(18, 28, 24, 0.05);
+  --shadow-control: 0 1px 2px rgba(18, 28, 24, 0.06), 0 0 0 1px rgba(18, 28, 24, 0.03);
+  --shadow-card: 0 2px 8px -2px rgba(18, 28, 24, 0.05), 0 1px 2px rgba(18, 28, 24, 0.04);
+  --shadow-float: 0 10px 30px -8px rgba(18, 28, 24, 0.10), 0 2px 8px -2px rgba(18, 28, 24, 0.06);
+  --shadow-overlay: 0 20px 50px -12px rgba(16, 24, 21, 0.22), 0 4px 16px -4px rgba(16, 24, 21, 0.10);
+  --shadow-accent: 0 2px 8px -2px rgba(29, 107, 86, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 
-  /* —— 版心 / 栏宽 —— */
-  --width-spine: 36px; /* 思源 dock 宽度 */
+  /* —— 栏宽与阅读版心 —— */
+  --width-spine: 42px;
   --width-sidebar: 248px;
-  --width-right: 304px;
-  --width-read: 70ch;
+  --width-right: 316px;
+  --width-read: 72ch;
   --width-edit: 86ch;
 
-  /* —— 动效 / 层级（思源缓动） —— */
-  --layout-gap: 4px; /* b3-layout-space */
-  --motion-fast: 120ms;
-  --motion-base: 200ms;
-  --ease: cubic-bezier(0, 0, 0.2, 1);
+  /* —— 动效与层级 —— */
+  --layout-gap: 6px;
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --z-scrim: 25;
   --z-sheet: 30;
   --z-menu: 50;
-  --z-toast: 90;
+  --z-modal: 80;
+  --z-toast: 95;
 }
 
 /* ============================================================
-   午夜主题（思源 midnight 原值）
+   午夜主题（Linear 级深邃松烟炭墨 + 玉青高光）
    ============================================================ */
 
 :root[data-theme='midnight'] {
-  --ink-surface: #2e3236; /* b3-body-background */
-  --ink-paper: #1e1e1e; /* b3-theme-background */
-  --ink-raised: #2c2c2c; /* b3-theme-surface */
-  --ink-hover: rgba(255, 255, 255, 0.1); /* b3-list-hover */
-  --ink-rule: #484848; /* b3-border-color */
-  --ink-rule-strong: #5a5a5a;
-  --ink-scrim: rgba(10, 10, 10, 0.4);
+  --ink-surface: #0e1110;
+  --ink-sidebar: #121615;
+  --ink-list: #151a18;
+  --ink-paper: #191e1c;
+  --ink-raised: #222926;
+  --ink-elevated: #1e2422;
+  --ink-hover: rgba(255, 255, 255, 0.065);
+  --ink-active: rgba(255, 255, 255, 0.11);
+  --ink-rule: rgba(255, 255, 255, 0.075);
+  --ink-rule-strong: rgba(255, 255, 255, 0.14);
+  --ink-scrim: rgba(4, 7, 6, 0.62);
 
-  --ink-main: #dadada; /* b3-theme-on-background */
-  --ink-dim: #9aa0a6; /* b3-theme-on-surface */
-  --ink-faint: rgba(154, 160, 166, 0.72);
+  --ink-main: #e8edeb;
+  --ink-dim: #97a39e;
+  --ink-faint: #73807a;
 
-  --ink-accent: #8ab4f8; /* 深色下提亮的主色文字 */
-  --ink-accent-strong: #a8c7fa;
-  --ink-accent-soft: rgba(53, 117, 240, 0.24); /* primary-lightest */
-  --ink-accent-glow: rgba(53, 117, 240, 0.48); /* primary-lighter */
-  --ink-accent-solid: #3575f0;
-  --ink-accent-solid-hover: #5088f2;
+  --ink-accent: #5cc4a3;
+  --ink-accent-strong: #84dcc0;
+  --ink-accent-soft: rgba(92, 196, 163, 0.14);
+  --ink-accent-soft-hover: rgba(92, 196, 163, 0.22);
+  --ink-accent-glow: rgba(92, 196, 163, 0.30);
+  --ink-accent-solid: #1f735c;
+  --ink-accent-solid-hover: #26896e;
 
-  --ink-success: rgb(183, 223, 185);
-  --ink-success-strong: rgb(205, 232, 207);
-  --ink-success-soft: #425347;
-  --ink-warning: rgb(255, 213, 153);
-  --ink-warning-strong: #ffe3b8;
-  --ink-warning-soft: #554636;
-  --ink-info: rgb(166, 213, 250);
-  --ink-info-strong: rgb(190, 224, 251);
-  --ink-info-soft: #28405c;
-  --ink-info-solid: #275f98;
-  --ink-danger: rgb(243, 153, 147);
-  --ink-danger-strong: #ffb0aa;
-  --ink-danger-soft: #442724;
-  --ink-danger-solid: #a93226;
-  --ink-danger-solid-hover: #c0392b;
+  --ink-success: #70cf9c;
+  --ink-success-strong: #9be3bc;
+  --ink-success-soft: rgba(112, 207, 156, 0.14);
+  --ink-warning: #f0bc68;
+  --ink-warning-strong: #f8d49a;
+  --ink-warning-soft: rgba(240, 188, 104, 0.15);
+  --ink-info: #7cc4e8;
+  --ink-info-strong: #a8d9f2;
+  --ink-info-soft: rgba(124, 196, 232, 0.14);
+  --ink-info-solid: #1f6b56;
+  --ink-danger: #f28b82;
+  --ink-danger-strong: #ffb3ac;
+  --ink-danger-soft: rgba(242, 139, 130, 0.14);
+  --ink-danger-solid: #c23b2d;
+  --ink-danger-solid-hover: #d64637;
 
-  --ink-spine: var(--ink-paper);
+  --ink-spine: var(--ink-sidebar);
   --ink-spine-text: var(--ink-dim);
   --ink-spine-accent: var(--ink-accent);
-  --ink-spine-hover: rgba(255, 255, 255, 0.08);
-  --ink-tooltip-bg: #030303;
+  --ink-spine-hover: var(--ink-hover);
+  --ink-tooltip-bg: #080a09;
 
   --color-on-solid: #ffffff;
-  --color-selection: rgba(53, 117, 240, 0.34);
-  --shadow-card: none;
-  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --color-selection: rgba(92, 196, 163, 0.28);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --shadow-card: 0 2px 10px -2px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --shadow-float: 0 12px 34px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-overlay: 0 24px 60px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-accent: 0 2px 10px -2px rgba(31, 115, 92, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }

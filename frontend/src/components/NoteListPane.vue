@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowLeft, FileText, Search, X } from 'lucide-vue-next'
+import { ArrowLeft, FilePlus2, FileText, Search, X } from 'lucide-vue-next'
 import { api } from '../api'
 import { basename } from '../store'
 import type { NoteListItem } from '../types'
@@ -159,9 +159,11 @@ defineExpose({ focusSearch: () => search.value?.focus() })
         <button v-if="directory" class="btn" type="button" @click="emit('root')">返回根目录</button></div>
       </div>
       <div v-else-if="loading && !rows.length" class="notebook-list-state" role="status">正在加载笔记…</div>
-      <div v-else-if="!rows.length" class="notebook-list-state">
-        {{ query.trim() ? '没有匹配的笔记' : '暂无笔记' }}
-        <button v-if="!query.trim()" class="btn" type="button" @click="emit('new-note')">新建笔记</button>
+      <div v-else-if="!rows.length" class="notebook-list-state notebook-list-empty">
+        <span class="notebook-empty-icon" aria-hidden="true"><FileText :size="20" /></span>
+        <strong>{{ query.trim() ? '没有匹配的笔记' : '暂无笔记' }}</strong>
+        <p>{{ query.trim() ? '换个关键词试试，或检查目录范围。' : '写下第一篇笔记，开启你的知识积累。' }}</p>
+        <button v-if="!query.trim()" class="btn btn--quiet notebook-empty-action" type="button" @click="emit('new-note')"><FilePlus2 :size="14" /> 新建笔记</button>
       </div>
       <button v-if="cursor" class="btn notebook-more" type="button" :disabled="loading" @click="load(true)">{{ loading ? '加载中…' : '加载更多' }}</button>
     </div>

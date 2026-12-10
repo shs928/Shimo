@@ -168,8 +168,8 @@ def create_app(config: Config | None = None) -> FastAPI:
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; "
-            "base-uri 'self'; frame-ancestors 'none'"
+            "font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; "
+            "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
         )
         return response
 

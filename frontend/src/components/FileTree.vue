@@ -33,7 +33,7 @@ import {
 } from '../store'
 import type { NodeInfo } from '../types'
 
-const props = defineProps<{ directoryOnly?: boolean; directory?: string }>()
+const props = defineProps<{ directoryOnly?: boolean; directory?: string; recentActive?: boolean }>()
 const emit = defineEmits<{
   (e: 'notify', message: string, kind: 'info' | 'error'): void
   (e: 'navigated'): void
@@ -400,7 +400,7 @@ async function remove(path: string): Promise<void> {
         <button class="tree-pathseg" :title="c.path" @click="openDir(c.path)">{{ c.name }}</button>
       </template>
     </div>
-    <button v-if="directoryOnly" type="button" class="tree-root-folder" :aria-current="activeDir === '' ? 'location' : undefined" @click="goRoot">
+    <button v-if="directoryOnly" type="button" class="tree-root-folder" :aria-current="!recentActive && activeDir === '' ? 'location' : undefined" @click="goRoot">
       <Home :size="15" /> 知识库根目录
     </button>
 
@@ -430,7 +430,7 @@ async function remove(path: string): Promise<void> {
 
     <div v-if="!state.rootLoaded" class="tree-empty">加载中…</div>
     <div v-else-if="state.root.length === 0" class="tree-empty">
-      知识库为空，点击上方「笔记」新建
+      暂无目录，可点击上方「新建笔记」开始写作
     </div>
 
     <div class="tree-root">
@@ -438,7 +438,7 @@ async function remove(path: string): Promise<void> {
         v-for="row in flat"
         :key="row.node.path"
         class="tree-row"
-        :class="{ active: row.node.type === 'dir' ? directoryOnly && activeDir === row.node.path : state.activePath === row.node.path }"
+        :class="{ active: row.node.type === 'dir' ? directoryOnly && !recentActive && activeDir === row.node.path : state.activePath === row.node.path }"
         :style="{ paddingLeft: 8 + row.depth * 14 + 'px' }"
         :data-tree-row="row.node.path"
         role="treeitem"

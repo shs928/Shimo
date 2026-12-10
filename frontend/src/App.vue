@@ -817,8 +817,8 @@ onBeforeUnmount(() => {
   <div v-else class="app app--siyuan" :class="{ 'app--left-collapsed': !leftOpen, 'app--notebook': notebookLayout }" :style="appStyle">
     <AppHeader :template-active="centerView === 'templates'" :template-open="templatesOpen" :home-active="centerView === 'home'" @home="openHome" @templates="openTemplates" @close-templates="closeTemplates" @select="selectDocument">
       <template #toolbar>
-        <button v-if="notebookLayout && !leftOpen && !isMobile" class="toolbar-brand" title="展开笔记栏" aria-label="展开笔记栏" @click="leftOpen = true"><PanelLeftOpen :size="18" /></button>
-        <button v-else class="toolbar-brand" :title="notebookLayout ? '打开笔记工作台' : '回到首页'" @click="notebookLayout ? showRecent() : openHome()"><Feather :size="18" /><span>拾墨</span><span class="workspace-name">个人知识库</span></button>
+        <button v-if="notebookLayout && !leftOpen && !isMobile" class="toolbar-brand" title="展开笔记栏" aria-label="展开笔记栏" @click="leftOpen = true"><PanelLeftOpen :size="17" /></button>
+        <button v-else class="toolbar-brand" :title="notebookLayout ? '打开笔记工作台' : '回到首页'" @click="notebookLayout ? showRecent() : openHome()"><span class="brand-badge" aria-hidden="true"><Feather :size="14" /></span><span class="brand-title">拾墨</span><span class="workspace-name">个人知识库</span></button>
       </template>
       <template #actions>
         <IconButton title="搜索笔记（Ctrl+Shift+F）" @click="openSearch"><Search :size="16" /></IconButton>
@@ -834,7 +834,7 @@ onBeforeUnmount(() => {
         <div class="sidebar-scroll">
           <button v-if="notebookLayout && indexMode !== 'files'" class="notebook-navigation-button" type="button" @click="showRecent"><ArrowLeft :size="15" /> 返回目录</button>
           <button v-if="notebookLayout && indexMode === 'files'" type="button" class="notebook-navigation-button notebook-recent" :aria-current="noteCollection === 'recent' ? 'page' : undefined" @click="showRecent"><History :size="15" /> 最近笔记</button>
-          <FileTree v-if="indexMode === 'files'" ref="fileTreeRef" :directory-only="notebookLayout" :directory="notebookLayout ? noteDirectory : undefined" @directory="chooseDirectory" @notify="notify" @navigated="onNavigated" @templates="openTemplates" />
+          <FileTree v-if="indexMode === 'files'" ref="fileTreeRef" :directory-only="notebookLayout" :directory="notebookLayout ? noteDirectory : undefined" :recent-active="notebookLayout && noteCollection === 'recent'" @directory="chooseDirectory" @notify="notify" @navigated="onNavigated" @templates="openTemplates" />
           <SearchPanel v-else-if="indexMode === 'search'" @notify="notify" @navigated="onNavigated" />
           <TrashPanel v-else @notify="notify" />
         </div>
@@ -843,9 +843,9 @@ onBeforeUnmount(() => {
           <div id="workspace-outline" class="sidebar-outline" :style="{ height: `${outlineHeight}px` }"><OutlinePanel :tab-path="currentTab.path" /></div>
         </template>
         <nav v-if="notebookLayout" class="notebook-nav" aria-label="主导航">
-          <button class="notebook-navigation-button" type="button" @click="openHome"><Bot :size="15" /> 知识库问答</button>
-          <button class="notebook-navigation-button" type="button" @click="openTemplates"><LayoutTemplate :size="15" /> 模板中心</button>
-          <button class="notebook-navigation-button" type="button" @click="selectLeft('trash')"><Trash2 :size="15" /> 回收站</button>
+          <button class="notebook-navigation-button" :aria-current="centerView === 'home' ? 'page' : undefined" type="button" @click="openHome"><Bot :size="15" /> 知识库问答</button>
+          <button class="notebook-navigation-button" :aria-current="centerView === 'templates' ? 'page' : undefined" type="button" @click="openTemplates"><LayoutTemplate :size="15" /> 模板中心</button>
+          <button class="notebook-navigation-button" :aria-current="indexMode === 'trash' ? 'page' : undefined" type="button" @click="selectLeft('trash')"><Trash2 :size="15" /> 回收站</button>
         </nav>
       </aside>
       <PaneResizeHandle v-if="leftOpen && !isMobile" v-model="sidebarWidth" :min="220" :max="360" label="调整文档栏宽度" controls="workspace-index" />
@@ -893,7 +893,7 @@ onBeforeUnmount(() => {
           <EditorView v-if="currentTab.kind === 'md'" :key="currentTab.path" ref="editorRef" :tab-path="currentTab.path" :mobile="isMobile" :header-actions="notebookLayout" @notify="notify" />
           <DocumentPreview v-else :key="currentTab.path" :tab-path="currentTab.path" />
         </template>
-        <EmptyState v-else class="workspace-welcome"><template #icon><FileText :size="32" /></template><strong>打开一篇笔记</strong><span>从笔记列表选择，或新建一篇。</span><template #actions><button class="btn btn--primary" @click="newNote">新建笔记</button></template></EmptyState>
+        <EmptyState v-else class="workspace-welcome"><template #icon><Feather :size="26" /></template><strong>拾起墨迹，开始记录</strong><span>从左侧笔记列表选择一篇文稿，或立即新建一篇灵感记录。</span><template #actions><button class="btn btn--primary" @click="newNote">新建笔记</button><button class="btn" @click="openTemplates"><LayoutTemplate :size="14" /> 从模板开始</button><button class="btn btn--quiet" @click="openHome"><Bot :size="14" /> 知识库问答</button></template></EmptyState>
       </section>
       <PaneResizeHandle v-if="rightOpen && !isMobile && !isCompact && centerView === 'document'" v-model="rightWidth" :min="280" :max="420" label="调整辅助面板宽度" controls="workspace-right" reverse />
       <aside id="workspace-right" class="right-panel" v-show="centerView === 'document' && (isMobile || rightOpen)" :class="{ open: isMobile ? mobileSheet === 'marginalia' || mobileSheet === 'assistant' : rightOpen, 'right-panel--compact': isCompact, 'right-panel--full': isMobile && rightDomain === 'marginalia' && marginaliaView === 'graph' }" :aria-hidden="isMobile && mobileSheet !== 'marginalia' && mobileSheet !== 'assistant' ? true : undefined" :inert="isMobile && mobileSheet !== 'marginalia' && mobileSheet !== 'assistant' ? true : undefined">
@@ -934,10 +934,41 @@ onBeforeUnmount(() => {
       </form>
       <template #footer><button class="btn" type="button" :disabled="moveBusy" @click="moveDialog = null">取消</button><button class="btn btn--primary" type="button" :disabled="moveBusy || !targetPath.trim()" @click="commitMove">确认</button></template>
     </AppDialog>
-    <AppDialog :open="settingsOpen" title="设置" wide @close="settingsOpen = false">
-      <div class="settings-tabs"><button class="btn" :class="{ 'btn--primary': settingsTab === 'appearance' }" @click="settingsTab = 'appearance'">外观与工作区</button><button class="btn" :class="{ 'btn--primary': settingsTab === 'ai' }" @click="settingsTab = 'ai'">AI 与模型</button></div>
+    <AppDialog :open="settingsOpen" title="设置" description="管理外观主题、工作台布局与 AI 模型服务" wide @close="settingsOpen = false">
+      <div class="settings-tabs" role="tablist" aria-label="设置分组">
+        <button type="button" role="tab" class="settings-tab" :class="{ on: settingsTab === 'appearance' }" :aria-selected="settingsTab === 'appearance'" @click="settingsTab = 'appearance'">外观与工作区</button>
+        <button type="button" role="tab" class="settings-tab" :class="{ on: settingsTab === 'ai' }" :aria-selected="settingsTab === 'ai'" @click="settingsTab = 'ai'">AI 与模型</button>
+      </div>
       <AiSettings v-if="settingsTab === 'ai'" @notify="notify" @saved="onAiSettingsSaved" />
-      <div v-else class="appearance-settings"><label><span>正文字号 <strong>{{ documentFontSize }}px</strong></span><input v-model.number="documentFontSize" type="range" min="15" max="20" aria-label="正文字号" /></label><div class="settings-row"><label for="workspace-layout">工作台布局</label><select id="workspace-layout" :value="notebookLayout ? 'notebook' : 'tree'" @change="setNotebookLayout(($event.target as HTMLSelectElement).value === 'notebook')"><option value="notebook">三栏笔记本</option><option value="tree">文件树工作台</option></select></div><div class="settings-row"><span>当前主题</span><button class="btn" @click="onToggleTheme">{{ theme === 'midnight' ? '午夜 · 切换为日光' : '日光 · 切换为午夜' }}</button></div><button class="btn" @click="sidebarWidth = 248; rightWidth = 304; outlineHeight = 210; documentFontSize = 17; rightOpen = false; leftOpen = true">恢复默认布局</button><div class="settings-row settings-session"><span>本地知识库会话</span><button class="btn" @click="onLogout(); settingsOpen = false"><LogOut :size="14" /> 退出登录</button></div></div>
+      <div v-else class="appearance-settings">
+        <div class="settings-card">
+          <label class="settings-slider">
+            <span class="settings-label-row">
+              <span><strong>正文字号</strong><small>同时作用于阅读排版与源码编辑器</small></span>
+              <span class="settings-badge">{{ documentFontSize }}px</span>
+            </span>
+            <input v-model.number="documentFontSize" type="range" min="15" max="20" aria-label="正文字号" />
+          </label>
+          <div class="settings-row">
+            <label for="workspace-layout" class="settings-row-copy"><strong>工作台布局</strong><small>三栏笔记本或经典文件树工作台</small></label>
+            <select id="workspace-layout" :value="notebookLayout ? 'notebook' : 'tree'" @change="setNotebookLayout(($event.target as HTMLSelectElement).value === 'notebook')"><option value="notebook">三栏笔记本</option><option value="tree">文件树工作台</option></select>
+          </div>
+          <div class="settings-row">
+            <span class="settings-row-copy"><strong>界面主题</strong><small>支持宣纸日光与深邃午夜双主题</small></span>
+            <button type="button" class="btn" @click="onToggleTheme"><Sun v-if="theme === 'midnight'" :size="14" /><Moon v-else :size="14" /><span>{{ theme === 'midnight' ? '午夜 · 切换为日光' : '日光 · 切换为午夜' }}</span></button>
+          </div>
+        </div>
+        <div class="settings-card settings-card--quiet">
+          <div class="settings-row">
+            <span class="settings-row-copy"><strong>重置工作区尺寸</strong><small>恢复默认分栏宽度、字号与面板状态</small></span>
+            <button type="button" class="btn" @click="sidebarWidth = 248; rightWidth = 304; outlineHeight = 210; documentFontSize = 17; rightOpen = false; leftOpen = true">恢复默认布局</button>
+          </div>
+          <div class="settings-row settings-session">
+            <span class="settings-row-copy"><strong>当前会话</strong><small>退出后需要重新输入访问密码</small></span>
+            <button type="button" class="btn btn--danger-quiet" @click="onLogout(); settingsOpen = false"><LogOut :size="14" /> 退出登录</button>
+          </div>
+        </div>
+      </div>
     </AppDialog>
     <div v-if="notifyMsg" class="toast" :class="`toast--${notifyKind}`" role="status" aria-live="polite">{{ notifyMsg }}</div>
   </div>

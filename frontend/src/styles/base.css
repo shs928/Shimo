@@ -1,4 +1,4 @@
-/* 基础层：reset、表单、按钮、焦点可见性、无障碍 */
+/* 基础层：字体抗锯齿、精细表单控件、触感按钮、焦环、无障碍与发丝滚动条 */
 
 *,
 *::before,
@@ -16,6 +16,9 @@ body,
 html {
   color-scheme: light;
   -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 html[data-theme='midnight'] {
   color-scheme: dark;
@@ -25,17 +28,17 @@ body {
   font-family: var(--font-ui);
   font-size: var(--text-base);
   font-weight: var(--weight-regular);
-  line-height: 1.5;
+  line-height: 1.55;
   background: var(--color-bg);
   color: var(--color-text);
-  overflow: hidden; /* 全屏工作台，面板内部滚动 */
+  overflow: hidden;
 }
 
 ::selection {
   background: var(--color-selection);
 }
 
-/* —— 全局焦点可见性（所有交互元素统一） —— */
+/* —— 全局键盘焦点可见性 —— */
 :focus {
   outline: none;
 }
@@ -55,9 +58,10 @@ textarea {
 
 button {
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-/* Lucide 统一光学规则：线性图标在小尺寸下保持清晰、轻盈 */
+/* Lucide 图标统一光学规格 */
 button > svg,
 .icon-btn > svg,
 .tree-icon > svg,
@@ -81,17 +85,17 @@ textarea:disabled {
   cursor: not-allowed;
 }
 button:disabled {
-  opacity: 0.55;
+  opacity: 0.48;
 }
 
-/* —— 表单控件（纸面） —— */
+/* —— 表单控件（细腻纸面 + 柔焦光环） —— */
 input:not([type]),
-input[type="text"],
-input[type="password"],
-input[type="search"],
-input[type="number"],
-input[type="url"],
-input[type="email"],
+input[type='text'],
+input[type='password'],
+input[type='search'],
+input[type='number'],
+input[type='url'],
+input[type='email'],
 select,
 textarea {
   font: inherit;
@@ -99,23 +103,30 @@ textarea {
   background: var(--color-paper);
   border: 1px solid var(--color-rule-strong);
   border-radius: var(--radius-control);
-  padding: 5px 8px;
+  padding: 6px 10px;
   min-height: var(--control-h);
-  transition: background var(--motion-fast) var(--ease),
+  transition:
+    background-color var(--motion-fast) var(--ease),
     border-color var(--motion-fast) var(--ease),
     box-shadow var(--motion-fast) var(--ease);
 }
+
+select {
+  cursor: pointer;
+}
+
 input:not([type]):hover:not(:disabled),
-input[type="text"]:hover:not(:disabled),
-input[type="password"]:hover:not(:disabled),
-input[type="search"]:hover:not(:disabled),
-input[type="number"]:hover:not(:disabled),
-input[type="url"]:hover:not(:disabled),
-input[type="email"]:hover:not(:disabled),
+input[type='text']:hover:not(:disabled),
+input[type='password']:hover:not(:disabled),
+input[type='search']:hover:not(:disabled),
+input[type='number']:hover:not(:disabled),
+input[type='url']:hover:not(:disabled),
+input[type='email']:hover:not(:disabled),
 select:hover:not(:disabled),
 textarea:hover:not(:disabled) {
-  border-color: var(--color-text-faint);
+  border-color: color-mix(in srgb, var(--color-accent) 42%, var(--color-rule-strong));
 }
+
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
@@ -123,6 +134,7 @@ textarea:focus-visible {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
+
 input:disabled,
 select:disabled,
 textarea:disabled {
@@ -131,70 +143,103 @@ textarea:disabled {
   border-color: var(--color-rule);
   opacity: 0.72;
 }
+
 input::placeholder,
 textarea::placeholder {
   color: var(--color-text-faint);
-  opacity: 1;
-}
-textarea {
-  resize: vertical;
-  min-height: 72px;
+  opacity: 0.85;
 }
 
-/* —— 按钮（纸面控件） —— */
+textarea {
+  resize: vertical;
+  min-height: 76px;
+}
+
+input[type='checkbox'] {
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+/* —— 触感按钮体系 —— */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: var(--control-h);
-  padding: 0 12px;
+  padding: 0 13px;
   font-size: 13px;
   font-weight: var(--weight-medium);
   color: var(--color-text);
   background: var(--color-paper);
   border: 1px solid var(--color-rule-strong);
   border-radius: var(--radius-control);
-  box-shadow: var(--shadow-control);
-  transition: background var(--motion-fast) var(--ease),
+  box-shadow: var(--shadow-xs);
+  transition:
+    background-color var(--motion-fast) var(--ease),
     border-color var(--motion-fast) var(--ease),
     color var(--motion-fast) var(--ease),
-    box-shadow var(--motion-fast) var(--ease);
+    box-shadow var(--motion-fast) var(--ease),
+    transform 90ms var(--ease);
 }
+
 .btn:hover:not(:disabled) {
-  background: var(--color-hover);
-  border-color: var(--color-accent);
-  color: var(--color-accent-strong);
+  background: var(--color-raised);
+  border-color: color-mix(in srgb, var(--color-accent) 44%, var(--color-rule-strong));
+  color: var(--color-text);
 }
+
 .btn:active:not(:disabled) {
+  transform: scale(0.985);
   box-shadow: none;
 }
+
 .btn--primary {
   background: var(--color-accent-solid);
-  border-color: var(--color-accent-solid);
+  border-color: transparent;
   color: var(--color-on-solid);
+  box-shadow: var(--shadow-accent);
 }
+
 .btn--primary:hover:not(:disabled) {
   background: var(--color-accent-solid-hover);
-  border-color: var(--color-accent-solid-hover);
+  border-color: transparent;
   color: var(--color-on-solid);
+  box-shadow: 0 4px 12px -2px var(--color-focus-ring), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
+
+.btn--quiet {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--color-text-dim);
+}
+
+.btn--quiet:hover:not(:disabled) {
+  background: var(--color-hover);
+  border-color: transparent;
+  color: var(--color-text);
+}
+
 .btn--danger {
   background: var(--color-danger-solid);
-  border-color: var(--color-danger-solid);
+  border-color: transparent;
   color: var(--color-on-solid);
+  box-shadow: 0 2px 8px -2px rgba(201, 59, 43, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
+
 .btn--danger:hover:not(:disabled) {
   background: var(--color-danger-solid-hover);
-  border-color: var(--color-danger-solid-hover);
+  border-color: transparent;
   color: var(--color-on-solid);
 }
+
 .btn:disabled {
   color: var(--color-text-faint);
   background: var(--color-raised);
   border-color: var(--color-rule);
   box-shadow: none;
-  opacity: 0.72;
+  opacity: 0.65;
 }
 
 /* —— 图标按钮 —— */
@@ -205,85 +250,113 @@ textarea {
   border: none;
   background: transparent;
   color: var(--color-text-dim);
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0 4px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0 5px;
   border-radius: var(--radius-control);
-  transition: background var(--motion-fast) var(--ease),
-    color var(--motion-fast) var(--ease);
+  transition:
+    background-color var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease),
+    transform 90ms var(--ease);
 }
+
 .icon-btn:hover:not(:disabled) {
   background: var(--color-hover);
   color: var(--color-text);
 }
+
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
 .icon-btn:disabled {
   color: var(--color-text-faint);
-  opacity: 0.55;
+  opacity: 0.45;
 }
+
 .icon-btn--danger:hover:not(:disabled) {
   color: var(--color-danger);
   background: var(--color-danger-soft);
 }
+
 .icon-btn--accent {
   color: var(--color-accent);
 }
+
 .icon-btn > svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
 }
+
 .icon-btn--small > svg {
   width: var(--icon-xs);
   height: var(--icon-xs);
 }
 
-/* —— 通用小工具 —— */
+/* —— 通用辅助类 —— */
 .mono {
   font-family: var(--font-mono);
 }
+
 .spin {
   animation: spin 1s linear infinite;
 }
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
+
 .warn-icon {
   color: var(--color-warning);
 }
+
 mark,
 .hl {
   background: var(--color-accent-soft);
   color: var(--color-accent-strong);
-  border-radius: 2px;
-  padding: 0 1px;
+  border-radius: 3px;
+  padding: 0 2px;
 }
+
 code {
   font-family: var(--font-mono);
-  font-size: 0.92em;
+  font-size: 0.9em;
 }
+
 .hidden-input {
   display: none;
 }
 
-/* —— 滚动条（WebKit，淡墨） —— */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+/* —— 极细发丝滚动条（柔和克制，不抢画面） —— */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
 }
-::-webkit-scrollbar-thumb {
-  background: var(--color-rule-strong);
-  border-radius: 5px;
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-text-faint);
-  border: 2px solid transparent;
-  background-clip: content-box;
+*:hover {
+  scrollbar-color: var(--color-rule-strong) transparent;
 }
 
-/* —— 减少动态 —— */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-text-faint) 34%, transparent);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-text-dim) 58%, transparent);
+}
+
+/* —— 减少动态偏好 —— */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

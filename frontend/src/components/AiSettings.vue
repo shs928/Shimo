@@ -200,9 +200,12 @@ onMounted(() => {
       <span class="panel-header-count">{{ status?.enabled ? '已启用' : '未启用' }}</span>
     </div>
 
-    <label v-if="cfg" class="ai-toggle ai-section">
-      <input v-model="cfg.enabled" type="checkbox" />
-      启用 AI
+    <label v-if="cfg" class="ai-toggle ai-toggle--card ai-section">
+      <span class="ai-toggle-copy">
+        <strong>启用 AI 助手</strong>
+        <small>开启后支持全库语义问答、文稿助手与 Agent 任务执行</small>
+      </span>
+      <input v-model="cfg.enabled" type="checkbox" role="switch" class="shimo-switch" />
     </label>
 
     <div v-if="cfg" class="ai-section">
@@ -263,7 +266,10 @@ onMounted(() => {
 
     <div v-if="cfg" class="ai-section">
       <div class="ai-section-title">Rerank 精排</div>
-      <label class="ai-toggle"><input v-model="cfg.rerank.enabled" type="checkbox" /> 启用 Rerank</label>
+      <label class="ai-toggle">
+        <span class="ai-toggle-copy"><strong>启用 Rerank</strong></span>
+        <input v-model="cfg.rerank.enabled" type="checkbox" role="switch" class="shimo-switch" />
+      </label>
       <div class="ai-field">
         <label>Provider</label>
         <select v-model="cfg.rerank.provider_id" class="ai-select">
@@ -289,7 +295,10 @@ onMounted(() => {
 
     <div v-if="cfg" class="ai-section">
       <div class="ai-section-title">本地 OCR（扫描件识别）</div>
-      <label class="ai-toggle"><input v-model="cfg.ocr.enabled" type="checkbox" /> 启用 OCR 识别</label>
+      <label class="ai-toggle">
+        <span class="ai-toggle-copy"><strong>启用 OCR 识别</strong></span>
+        <input v-model="cfg.ocr.enabled" type="checkbox" role="switch" class="shimo-switch" />
+      </label>
       <p class="ai-note">扫描版 PDF（无文字层）导入后由后台任务本地识别文字，进入知识库索引与预览；不调用外部服务。</p>
     </div>
 
