@@ -1,12 +1,12 @@
-/* 拾墨 Service Worker：只缓存静态资源，绝不缓存 /api 与未保存正文。 */
-const CACHE = 'shimo-static-v2'
-const STATIC = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg']
+/* 拾墨 Service Worker：HTML 导航网络优先（避免发版后旧索引白屏），哈希静态资源缓存优先，绝不缓存 /api。 */
+const CACHE = 'shimo-static-v3'
+const PRECACHE = ['/manifest.webmanifest', '/icon.svg']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(STATIC))
+      .then((cache) => cache.addAll(PRECACHE))
       .then(() => self.skipWaiting()),
   )
 })
@@ -22,15 +22,34 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
-  // 只缓存同源静态资源（构建产物 /assets/ 带内容哈希，可安全缓存）
   if (url.origin !== self.location.origin) return
-  if (url.pathname.startsWith('/api/')) return // API 一律网络
+  if (url.pathname.startsWith('/api/')) return
   if (event.request.method !== 'GET') return
-  if (url.pathname.startsWith('/assets/') || url.pathname === '/') {
+
+  // HTML 导航与首页始终网络优先，仅离线时回退缓存
+  if (event.request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    event.respondWith(
+      fetch(event.request)
+        .then((resp) => {
+          if (resp.ok) {
+            const copy = resp.clone()
+            caches.open(CACHE).then((cache) => cache.put(event.request, copy))
+          }
+          return resp
+        })
+        .catch(() => caches.match(event.request)),
+    )
+    return
+  }
+
+  // 带内容哈希的构建产物 /assets/* 缓存优先（仅缓存成功响应）
+  if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(event.request).then((hit) => hit || fetch(event.request).then((resp) => {
-        const copy = resp.clone()
-        caches.open(CACHE).then((cache) => cache.put(event.request, copy))
+        if (resp.ok) {
+          const copy = resp.clone()
+          caches.open(CACHE).then((cache) => cache.put(event.request, copy))
+        }
         return resp
       })),
     )
